@@ -5,6 +5,9 @@
 
 namespace AltairFix::UI
 {
+    /// @brief Applies the dark, gold-accented AltairFix style once at startup.
+    void ApplyStyle();
+
     /// @brief Draws the AltairFix debug/settings window.
     ///
     /// @param renderer Detected renderer.

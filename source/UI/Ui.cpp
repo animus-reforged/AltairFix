@@ -21,6 +21,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace AltairFix::UI
 {
@@ -37,6 +38,16 @@ namespace AltairFix::UI
             flags |= static_cast<std::uint32_t>(ImGuiWindowFlags_NoInputs);
             flags |= static_cast<std::uint32_t>(ImGuiWindowFlags_NoMove);
             return static_cast<ImGuiWindowFlags>(flags);
+        }
+
+        /// @brief Small marker for options that need a game restart.
+        void RestartMarker()
+        {
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.70F, 0.13F, 0.10F, 1.0F));
+            ImGui::TextUnformatted("*");
+            ImGui::PopStyleColor();
+            ImGui::SetItemTooltip("Requires a game restart to take effect.");
         }
 
         void DrawDisplayTab()
@@ -60,9 +71,9 @@ namespace AltairFix::UI
                 spdlog::info("[display] mode selected={} saved={} t=+{}ms", DisplayMode::ToString(mode), saved, Logging::ElapsedMilliseconds());
             }
 
-            ImGui::Separator();
-            ImGui::TextDisabled("Borderless Fullscreen renders at native monitor resolution.");
-            ImGui::TextDisabled("Other modes use the in-game render resolution.");
+            ImGui::SetItemTooltip("Fullscreen: borderless window covering the monitor.\n"
+                                  "Borderless Fullscreen: renders at native monitor resolution.\n"
+                                  "Borderless Windowed / Windowed: use the in-game render resolution.");
         }
 
         void DrawFixesTab()
@@ -77,7 +88,8 @@ namespace AltairFix::UI
                 const bool saved = AltairFix::Config::SetBool("fixes", "cpu_core_limit", limitCores);
                 spdlog::info("[cpu] core limit toggled enabled={} saved={} t=+{}ms", limitCores, saved, Logging::ElapsedMilliseconds());
             }
-            ImGui::TextDisabled("Must be enabled before launch for the startup check.");
+            ImGui::SetItemTooltip("Spoofs GetSystemInfo and GetProcessAffinityMask to report at most 31 cores for the startup check.");
+            RestartMarker();
 
             ImGui::Separator();
             bool rendererGuard = Game::IsRendererCrashGuardEnabled();
@@ -87,7 +99,7 @@ namespace AltairFix::UI
                 const bool saved = AltairFix::Config::SetBool("fixes", "renderer_crash_guard", rendererGuard);
                 spdlog::info("[renderer] cleanup guard toggled enabled={} saved={} t=+{}ms", rendererGuard, saved, Logging::ElapsedMilliseconds());
             }
-            ImGui::TextDisabled("Changes apply now and are saved to AltairFix.toml.");
+            ImGui::SetItemTooltip("Skips invalid renderer cleanup pointers that cause the known DX9 reset crash.");
 
             ImGui::Separator();
             bool renderUnfocused = Game::IsRenderUnfocused();
@@ -97,6 +109,7 @@ namespace AltairFix::UI
                 const bool saved = AltairFix::Config::SetBool("fixes", "render_unfocused", renderUnfocused);
                 spdlog::info("[render] unfocused toggled enabled={} saved={} t=+{}ms", renderUnfocused, saved, Logging::ElapsedMilliseconds());
             }
+            ImGui::SetItemTooltip("Hides focus-loss messages from the game so rendering continues while the window is inactive.");
 
             bool muteBackground = Game::IsMuteAudioInBackground();
             if (ImGui::Checkbox("Mute audio in background", &muteBackground))
@@ -105,6 +118,7 @@ namespace AltairFix::UI
                 const bool saved = AltairFix::Config::SetBool("fixes", "mute_audio_background", muteBackground);
                 spdlog::info("[audio] background mute toggled enabled={} saved={} t=+{}ms", muteBackground, saved, Logging::ElapsedMilliseconds());
             }
+            ImGui::SetItemTooltip("Mutes the game's audio session while the window is unfocused and restores it on focus.");
 
             constexpr std::array<const char*, 3> telemetryLabels = {"Off", "DNS", "Flag"};
             int telemetry = static_cast<int>(Game::Current());
@@ -117,6 +131,10 @@ namespace AltairFix::UI
             }
             ImGui::SetItemTooltip(
                 "Off: no blocking.\nDNS: fail gconnect.ubi.com lookups only.\nFlag: set the game's /notracking flag (also disables analytics).");
+            if (telemetry == static_cast<int>(Game::Mode::Flag))
+            {
+                RestartMarker();
+            }
 
             bool skipIntro = Game::IntroSkip::IsEnabled();
             if (ImGui::Checkbox("Skip intro videos", &skipIntro))
@@ -126,6 +144,7 @@ namespace AltairFix::UI
                 spdlog::info("[intro] skip toggled enabled={} saved={} t=+{}ms", skipIntro, saved, Logging::ElapsedMilliseconds());
             }
             ImGui::SetItemTooltip("Skips the .bik movies played on startup and goes straight to the main menu.");
+            RestartMarker();
 
             constexpr std::array<const char*, 2> physicsLabels = {
                 "Off",
@@ -200,7 +219,7 @@ namespace AltairFix::UI
                 PersistGraphics(settings);
                 spdlog::info("[graphics] max_npcs={}", settings.maxNpcs);
             }
-            ImGui::SetItemTooltip("Maximum NPC count. Values above the original 105 limit are experimental.");
+            ImGui::SetItemTooltip("Maximum NPC count (60-200). Affects newly spawned NPCs; values above 105 are experimental.");
 
             if (ImGui::SliderInt("Shadow Distance", &settings.shadowDistance, 0, 4))
             {
@@ -256,12 +275,165 @@ namespace AltairFix::UI
                 PersistGraphics(settings);
                 spdlog::info("[graphics] msaa_all_resolutions={}", settings.msaaAllResolutions);
             }
-            ImGui::SetItemTooltip("Removes the resolution gate that disables MSAA. Set Multisampling in the game's options.");
+            ImGui::SetItemTooltip("Removes the resolution gate that disables MSAA. Set Multisampling in the game's options to change the sample count.");
         }
+
+#ifndef NDEBUG
+        /// @brief Returns a text color for one log record based on its level.
+        [[nodiscard]] ImVec4 LogLineColor(std::string_view line)
+        {
+            if (line.contains("[error]") || line.contains("[critical]"))
+            {
+                return {0.90F, 0.25F, 0.20F, 1.0F};
+            }
+            if (line.contains("[warning]"))
+            {
+                return {0.62F, 0.38F, 0.06F, 1.0F};
+            }
+            if (line.contains("[debug]"))
+            {
+                return {0.24F, 0.27F, 0.28F, 1.0F};
+            }
+            return {0.08F, 0.08F, 0.08F, 1.0F};
+        }
+
+        void DrawLogTab()
+        {
+            static std::string logText = "Press Refresh to load the log.\n";
+            static bool autoRefresh = true;
+            static bool wordWrap = true;
+            static double lastRefresh = 0.0;
+            const double now = ImGui::GetTime();
+            if (ImGui::Button("Refresh") || (autoRefresh && now - lastRefresh >= 1.0))
+            {
+                logText = AltairFix::Logging::ReadLogTail(200);
+                lastRefresh = now;
+            }
+            ImGui::SetItemTooltip("Reload the last 200 log lines from disk.");
+            ImGui::SameLine();
+            ImGui::Checkbox("Auto-refresh", &autoRefresh);
+            ImGui::SetItemTooltip("Reload the log automatically every second.");
+            ImGui::SameLine();
+            ImGui::Checkbox("Word wrap", &wordWrap);
+            ImGui::SetItemTooltip("Wrap long log lines instead of scrolling horizontally.");
+
+            const auto logPath = AltairFix::Logging::GetLogPath();
+            ImGui::TextDisabled("Log: %s", AltairFix::Paths::ToUtf8(logPath.wstring()).c_str());
+            const ImGuiWindowFlags childFlags = wordWrap ? ImGuiWindowFlags_None : ImGuiWindowFlags_HorizontalScrollbar;
+            ImGui::BeginChild("LogView", ImVec2(0, 0), ImGuiChildFlags_Borders, childFlags);
+            std::size_t start = 0;
+            while (start < logText.size())
+            {
+                const std::size_t end = logText.find('\n', start);
+                const std::string_view line(logText.data() + start, end == std::string::npos ? std::string_view::npos : end - start);
+                ImGui::PushStyleColor(ImGuiCol_Text, LogLineColor(line));
+                if (wordWrap)
+                {
+                    ImGui::TextWrapped("%.*s", static_cast<int>(line.size()), line.data());
+                }
+                else
+                {
+                    ImGui::TextUnformatted(line.data(), line.data() + line.size());
+                }
+                ImGui::PopStyleColor();
+                if (end == std::string::npos)
+                {
+                    break;
+                }
+                start = end + 1;
+            }
+            if (autoRefresh)
+            {
+                ImGui::SetScrollY(ImGui::GetScrollMaxY());
+            }
+            ImGui::EndChild();
+        }
+#endif
     } // namespace
+
+    void ApplyStyle()
+    {
+        ImGui::StyleColorsLight();
+        ImGuiStyle& style = ImGui::GetStyle();
+
+        style.WindowPadding = ImVec2(14.0F, 12.0F);
+        style.FramePadding = ImVec2(8.0F, 4.0F);
+        style.ItemSpacing = ImVec2(8.0F, 6.0F);
+        style.ItemInnerSpacing = ImVec2(6.0F, 4.0F);
+        style.IndentSpacing = 18.0F;
+        style.ScrollbarSize = 12.0F;
+        style.GrabMinSize = 8.0F;
+        style.WindowRounding = 1.0F;
+        style.FrameRounding = 1.0F;
+        style.PopupRounding = 1.0F;
+        style.ScrollbarRounding = 1.0F;
+        style.GrabRounding = 1.0F;
+        style.TabRounding = 1.0F;
+        style.AntiAliasedLines = true;
+        style.AntiAliasedFill = true;
+
+        // Serif typeface and restrained palette to echo the AC1 front-end.
+        const ImGuiIO& io = ImGui::GetIO();
+        io.Fonts->Clear();
+        if (io.Fonts->AddFontFromFileTTF(R"(C:\Windows\Fonts\georgia.ttf)", 18.0F) == nullptr)
+        {
+            io.Fonts->AddFontDefault();
+        }
+
+        ImVec4* const colors = style.Colors;
+        colors[ImGuiCol_Text] = ImVec4(0.08F, 0.08F, 0.08F, 1.0F);
+        colors[ImGuiCol_TextDisabled] = ImVec4(0.28F, 0.30F, 0.30F, 1.0F);
+        colors[ImGuiCol_WindowBg] = ImVec4(0.54F, 0.59F, 0.62F, 0.93F);
+        colors[ImGuiCol_ChildBg] = ImVec4(0.58F, 0.63F, 0.65F, 0.86F);
+        colors[ImGuiCol_PopupBg] = ImVec4(0.59F, 0.64F, 0.66F, 0.96F);
+        colors[ImGuiCol_Border] = ImVec4(0.86F, 0.88F, 0.89F, 0.40F);
+        colors[ImGuiCol_FrameBg] = ImVec4(0.63F, 0.68F, 0.70F, 0.68F);
+        colors[ImGuiCol_FrameBgHovered] = ImVec4(0.69F, 0.73F, 0.75F, 0.78F);
+        colors[ImGuiCol_FrameBgActive] = ImVec4(0.74F, 0.77F, 0.79F, 0.88F);
+        colors[ImGuiCol_TitleBg] = ImVec4(0.44F, 0.49F, 0.52F, 0.96F);
+        colors[ImGuiCol_TitleBgActive] = ImVec4(0.48F, 0.53F, 0.56F, 0.98F);
+        colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.44F, 0.49F, 0.52F, 0.80F);
+        colors[ImGuiCol_ScrollbarBg] = ImVec4(0.46F, 0.51F, 0.54F, 0.60F);
+        colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.34F, 0.38F, 0.40F, 0.80F);
+        colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.44F, 0.48F, 0.50F, 0.90F);
+        colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.70F, 0.15F, 0.12F, 0.90F);
+        colors[ImGuiCol_CheckMark] = ImVec4(0.70F, 0.13F, 0.10F, 1.0F);
+        colors[ImGuiCol_SliderGrab] = ImVec4(0.70F, 0.15F, 0.12F, 1.0F);
+        colors[ImGuiCol_SliderGrabActive] = ImVec4(0.80F, 0.18F, 0.13F, 1.0F);
+        colors[ImGuiCol_Button] = ImVec4(0.53F, 0.58F, 0.61F, 0.85F);
+        colors[ImGuiCol_ButtonHovered] = ImVec4(0.62F, 0.66F, 0.69F, 0.95F);
+        colors[ImGuiCol_ButtonActive] = ImVec4(0.68F, 0.72F, 0.74F, 1.0F);
+        colors[ImGuiCol_Header] = ImVec4(0.53F, 0.58F, 0.61F, 0.80F);
+        colors[ImGuiCol_HeaderHovered] = ImVec4(0.62F, 0.66F, 0.69F, 0.90F);
+        colors[ImGuiCol_HeaderActive] = ImVec4(0.72F, 0.14F, 0.11F, 0.85F);
+        colors[ImGuiCol_Separator] = ImVec4(0.90F, 0.92F, 0.92F, 0.42F);
+        colors[ImGuiCol_Tab] = ImVec4(0.48F, 0.53F, 0.56F, 0.90F);
+        colors[ImGuiCol_TabHovered] = ImVec4(0.58F, 0.63F, 0.65F, 0.95F);
+        colors[ImGuiCol_TabSelected] = ImVec4(0.67F, 0.71F, 0.73F, 1.0F);
+        colors[ImGuiCol_TabSelectedOverline] = ImVec4(0.70F, 0.13F, 0.10F, 1.0F);
+        colors[ImGuiCol_TabDimmed] = ImVec4(0.40F, 0.45F, 0.48F, 0.80F);
+        colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.53F, 0.58F, 0.61F, 0.90F);
+        colors[ImGuiCol_TextSelectedBg] = ImVec4(0.70F, 0.15F, 0.12F, 0.35F);
+        colors[ImGuiCol_NavHighlight] = ImVec4(0.70F, 0.13F, 0.10F, 1.0F);
+        colors[ImGuiCol_NavWindowingHighlight] = ImVec4(0.70F, 0.13F, 0.10F, 0.70F);
+        colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0.30F, 0.34F, 0.36F, 0.20F);
+        colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.20F, 0.22F, 0.24F, 0.60F);
+    }
 
     void Draw(Game::Renderer renderer, bool* visible)
     {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (io.DisplaySize.x > 0.0F && io.DisplaySize.y > 0.0F)
+        {
+            // Give the tab bar and the Graphics controls room on first open,
+            // while still letting the user resize the window afterwards.
+            const float width = std::clamp(io.DisplaySize.x * 0.42F, 480.0F, 760.0F);
+            const float height = std::clamp(io.DisplaySize.y * 0.72F, 520.0F, 900.0F);
+            ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5F, io.DisplaySize.y * 0.5F), ImGuiCond_FirstUseEver, ImVec2(0.5F, 0.5F));
+            ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSizeConstraints(ImVec2(420.0F, 460.0F), ImVec2(io.DisplaySize.x - 32.0F, io.DisplaySize.y - 32.0F));
+        }
+
         if (!ImGui::Begin("AltairFix", visible))
         {
             ImGui::End();
@@ -302,27 +474,7 @@ namespace AltairFix::UI
 #ifndef NDEBUG
             if (ImGui::BeginTabItem("Log"))
             {
-                static std::string logText = "Press Refresh to load the log.\n";
-                static bool autoRefresh = true;
-                static double lastRefresh = 0.0;
-                const double now = ImGui::GetTime();
-                if (ImGui::Button("Refresh") || (autoRefresh && now - lastRefresh >= 1.0))
-                {
-                    logText = AltairFix::Logging::ReadLogTail(200);
-                    lastRefresh = now;
-                }
-                ImGui::SameLine();
-                ImGui::Checkbox("Auto-refresh", &autoRefresh);
-
-                const auto logPath = AltairFix::Logging::GetLogPath();
-                ImGui::TextDisabled("Log: %s", AltairFix::Paths::ToUtf8(logPath.wstring()).c_str());
-                ImGui::BeginChild("LogView", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
-                ImGui::TextUnformatted(logText.c_str());
-                if (autoRefresh)
-                {
-                    ImGui::SetScrollY(ImGui::GetScrollMaxY());
-                }
-                ImGui::EndChild();
+                DrawLogTab();
                 ImGui::EndTabItem();
             }
 #endif
@@ -353,7 +505,7 @@ namespace AltairFix::UI
             ImGui::TextDisabled("%s", ALTAIRFIX_VERSION);
             ImGui::SameLine();
             ImGui::TextDisabled("| %s", Game::GetDirectXVersionLabel(renderer));
-            ImGui::TextColored(ImVec4(0.45F, 0.85F, 0.55F, 1.0F), "Mod loaded successfully");
+            ImGui::TextColored(ImVec4(0.70F, 0.13F, 0.10F, 1.0F), "Mod loaded successfully");
             ImGui::TextDisabled("Insert toggles this menu");
         }
         ImGui::End();

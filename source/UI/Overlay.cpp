@@ -325,6 +325,8 @@ namespace AltairFix::UI::Overlay
             return;
         }
 
+        AltairFix::UI::ApplyStyle();
+
         ImGuiIO& io = ImGui::GetIO();
         io.ConfigFlags =
             static_cast<ImGuiConfigFlags>(static_cast<std::uint32_t>(io.ConfigFlags) | static_cast<std::uint32_t>(ImGuiConfigFlags_NavEnableKeyboard));
