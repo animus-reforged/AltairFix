@@ -51,7 +51,13 @@ namespace
                    "renderer_crash_guard = true\n"
                    "\n"
                    "# Report at most 31 CPU cores to the game (32-core startup fix).\n"
-                   "cpu_core_limit = true\n";
+                   "cpu_core_limit = true\n"
+                   "\n"
+                   "[display]\n"
+                   "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed\n"
+                   "mode = \"";
+        content += AltairFix::Config::DEFAULT_DISPLAY_MODE;
+        content += "\"\n";
         return content;
     }
 
@@ -238,6 +244,18 @@ namespace
         {
             settings.fixes.cpuCoreLimit = *enabled;
         }
+
+        if (const auto mode = table["display"]["mode"].value<std::string>())
+        {
+            if (*mode == "fullscreen" || *mode == "borderless-fullscreen" || *mode == "borderless-windowed" || *mode == "windowed")
+            {
+                settings.display.mode = *mode;
+            }
+            else
+            {
+                AppendWarning(warning, "display.mode is not a known mode; using fullscreen.");
+            }
+        }
     }
 
     /// @brief Trims leading and trailing spaces and tabs from a line.
@@ -365,6 +383,12 @@ namespace
                 .key = "cpu_core_limit",
                 .comment = "# Report at most 31 CPU cores to the game (32-core startup fix).",
                 .value = AltairFix::Config::DEFAULT_CPU_CORE_LIMIT ? "true" : "false",
+            },
+            {
+                .table = "display",
+                .key = "mode",
+                .comment = "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed",
+                .value = std::string("\"") + AltairFix::Config::DEFAULT_DISPLAY_MODE + "\"",
             },
         };
     }
@@ -605,7 +629,7 @@ namespace
     /// @param headerIndex Index of the table header.
     /// @param key Key to update.
     /// @param assignment Complete assignment line to write.
-    void SetBoolInTable(std::vector<std::string>& lines, std::size_t headerIndex, std::string_view key, const std::string& assignment)
+    void SetLiteralInTable(std::vector<std::string>& lines, std::size_t headerIndex, std::string_view key, const std::string& assignment)
     {
         const std::size_t sectionEnd = FindSectionEnd(lines, headerIndex);
         for (std::size_t i = headerIndex + 1; i < sectionEnd; ++i)
@@ -740,55 +764,111 @@ namespace AltairFix::Config
         return result;
     }
 
+    namespace
+    {
+        /// @brief Writes a TOML literal to a table, preserving all other content.
+        [[nodiscard]] bool WriteLiteral(std::string_view table, std::string_view key, std::string_view literal)
+        {
+            if (g_configPath.empty())
+            {
+                return false;
+            }
+
+            std::string content;
+            std::string error;
+            if (!ReadUtf8File(g_configPath, content, error))
+            {
+                return false;
+            }
+
+            try
+            {
+                (void)toml::parse(content, Paths::ToUtf8(g_configPath.wstring()));
+            }
+            catch (const std::exception&)
+            {
+                return false;
+            }
+
+            const bool crlf = content.contains("\r\n");
+            std::vector<std::string> lines = SplitLines(content);
+            const std::string assignment = std::string(key) + " = " + std::string(literal);
+
+            const std::optional<std::size_t> headerIndex = FindTableHeader(lines, table);
+            if (!headerIndex)
+            {
+                if (!lines.empty() && !TrimLine(lines.back()).empty())
+                {
+                    lines.emplace_back();
+                }
+                lines.emplace_back("[" + std::string(table) + "]");
+                lines.emplace_back(assignment);
+            }
+            else
+            {
+                SetLiteralInTable(lines, *headerIndex, key, assignment);
+            }
+
+            std::string updated;
+            const std::string newline = crlf ? "\r\n" : "\n";
+            for (const std::string& line : lines)
+            {
+                updated += line;
+                updated += newline;
+            }
+            return ReplaceFile(g_configPath, updated, error);
+        }
+
+        /// @brief Quotes and escapes a string value as a TOML basic string.
+        [[nodiscard]] std::string QuoteToml(std::string_view value)
+        {
+            std::string result = "\"";
+            for (const char character : value)
+            {
+                if (character == '\\' || character == '"')
+                {
+                    result += '\\';
+                }
+                result += character;
+            }
+            result += '"';
+            return result;
+        }
+    } // namespace
+
     bool SetBool(std::string_view table, std::string_view key, bool value)
+    {
+        return WriteLiteral(table, key, value ? "true" : "false");
+    }
+
+    std::string GetText(std::string_view table, std::string_view key)
     {
         if (g_configPath.empty())
         {
-            return false;
+            return {};
         }
 
         std::string content;
         std::string error;
         if (!ReadUtf8File(g_configPath, content, error))
         {
-            return false;
+            return {};
         }
 
         try
         {
-            (void)toml::parse(content, Paths::ToUtf8(g_configPath.wstring()));
+            const toml::table document = toml::parse(content, Paths::ToUtf8(g_configPath.wstring()));
+            const auto value = document[table][key].value<std::string>();
+            return value.has_value() ? *value : std::string{};
         }
         catch (const std::exception&)
         {
-            return false;
+            return {};
         }
+    }
 
-        const bool crlf = content.contains("\r\n");
-        std::vector<std::string> lines = SplitLines(content);
-        const std::string assignment = std::string(key) + " = " + (value ? "true" : "false");
-
-        const std::optional<std::size_t> headerIndex = FindTableHeader(lines, table);
-        if (!headerIndex)
-        {
-            if (!lines.empty() && !TrimLine(lines.back()).empty())
-            {
-                lines.emplace_back();
-            }
-            lines.emplace_back("[" + std::string(table) + "]");
-            lines.emplace_back(assignment);
-        }
-        else
-        {
-            SetBoolInTable(lines, *headerIndex, key, assignment);
-        }
-
-        std::string updated;
-        const std::string newline = crlf ? "\r\n" : "\n";
-        for (const std::string& line : lines)
-        {
-            updated += line;
-            updated += newline;
-        }
-        return ReplaceFile(g_configPath, updated, error);
+    bool SetText(std::string_view table, std::string_view key, std::string_view value)
+    {
+        return WriteLiteral(table, key, QuoteToml(value));
     }
 } // namespace AltairFix::Config

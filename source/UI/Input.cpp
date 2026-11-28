@@ -3,6 +3,7 @@
 #include "imgui_impl_win32.h"
 #include "Logging/Logging.h"
 #include "spdlog/spdlog.h"
+#include "UI/DisplayMode.h"
 #include "UI/Overlay.h"
 
 #include <atomic>
@@ -93,6 +94,8 @@ namespace
                           wParam,
                           LOWORD(lParam),
                           HIWORD(lParam));
+            // Monitor geometry may have changed; keep the selected mode intact.
+            AltairFix::UI::DisplayMode::Refresh();
             break;
         default:
             break;
@@ -103,6 +106,26 @@ namespace
     LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     {
         LogWindowMessage(hwnd, msg, wParam, lParam);
+
+        if (msg == WM_ACTIVATE)
+        {
+            if (LOWORD(wParam) == WA_INACTIVE)
+            {
+                AltairFix::UI::DisplayMode::OnFocusLost();
+            }
+            else
+            {
+                AltairFix::UI::DisplayMode::OnFocusGained();
+            }
+        }
+        else if (msg == WM_SETFOCUS)
+        {
+            AltairFix::UI::DisplayMode::OnFocusGained();
+        }
+        else if (msg == WM_KILLFOCUS)
+        {
+            AltairFix::UI::DisplayMode::OnFocusLost();
+        }
 
         if ((msg == WM_KEYDOWN || msg == WM_KEYUP) && wParam == VK_INSERT)
         {

@@ -5,10 +5,12 @@
 #include "Game/RendererHook.h"
 #include "Logging/Logging.h"
 #include "Paths/Paths.h"
+#include "UI/DisplayMode.h"
 
 #include <imgui.h>
 #include <spdlog/spdlog.h>
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -27,6 +29,32 @@ namespace AltairFix::UI
             flags |= static_cast<std::uint32_t>(ImGuiWindowFlags_NoInputs);
             flags |= static_cast<std::uint32_t>(ImGuiWindowFlags_NoMove);
             return static_cast<ImGuiWindowFlags>(flags);
+        }
+
+        void DrawDisplayTab()
+        {
+            ImGui::Text("Render resolution: %dx%d", DisplayMode::RenderWidth(), DisplayMode::RenderHeight());
+            ImGui::Separator();
+
+            constexpr std::array<const char*, 4> labels = {
+                "Fullscreen",
+                "Borderless Fullscreen",
+                "Borderless Windowed",
+                "Windowed",
+            };
+
+            int selected = static_cast<int>(DisplayMode::Current());
+            if (ImGui::Combo("Window Style", &selected, labels.data(), static_cast<int>(labels.size())))
+            {
+                const auto mode = static_cast<DisplayMode::Mode>(selected);
+                DisplayMode::Select(mode);
+                const bool saved = AltairFix::Config::SetText("display", "mode", DisplayMode::ToString(mode));
+                spdlog::info("[display] mode selected={} saved={} t=+{}ms", DisplayMode::ToString(mode), saved, Logging::ElapsedMilliseconds());
+            }
+
+            ImGui::Separator();
+            ImGui::TextDisabled("Borderless Fullscreen renders at native monitor resolution.");
+            ImGui::TextDisabled("Other modes use the in-game render resolution.");
         }
     } // namespace
 
@@ -77,6 +105,12 @@ namespace AltairFix::UI
                                  AltairFix::Logging::ElapsedMilliseconds());
                 }
                 ImGui::TextDisabled("Changes apply now and are saved to AltairFix.toml.");
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem("Display"))
+            {
+                DrawDisplayTab();
                 ImGui::EndTabItem();
             }
 

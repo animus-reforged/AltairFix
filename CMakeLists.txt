@@ -32,9 +32,11 @@ add_library(AltairFix SHARED
     source/Game/CpuCoreLimit.cpp
     source/Game/Executable.cpp
     source/Game/RendererHook.cpp
+    source/Game/WindowedDevice.cpp
     source/Logging/Logging.cpp
     source/Paths/Paths.cpp
     source/UI/Direct3D9Overlay.cpp
+    source/UI/DisplayMode.cpp
     source/UI/Input.cpp
     source/UI/Overlay.cpp
     source/UI/Ui.cpp)

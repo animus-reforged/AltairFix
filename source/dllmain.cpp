@@ -18,6 +18,7 @@
 #include "Game/CpuCoreLimit.h"
 #include "Game/Executable.h"
 #include "Game/RendererHook.h"
+#include "Game/WindowedDevice.h"
 #include "Logging/Logging.h"
 #include "Paths/Paths.h"
 #include "UI/Direct3D9Overlay.h"
@@ -46,6 +47,9 @@ namespace
         spdlog::info("[core] hook worker started t=+{}ms", AltairFix::Logging::ElapsedMilliseconds());
 
         AltairFix::Game::LogCpuCoreLimitStatus();
+        // Force a windowed device before the game creates its window, so the
+        // overlay can switch display modes without resetting the device.
+        AltairFix::Game::InstallWindowedDeviceHook(g_detectedRenderer);
         AltairFix::Game::InstallRendererConfirmationHook(g_detectedRenderer);
 
         AltairFix::Game::InstallRendererDisplayCleanupGuard(g_detectedRenderer);
@@ -108,16 +112,17 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
     {
         const std::string configPath = config.path.empty() ? "<unresolved>" : AltairFix::Paths::ToUtf8(config.path.wstring());
         spdlog::info("[core] AltairFix {} attached t=+{}ms", config.settings.metadata.version, AltairFix::Logging::ElapsedMilliseconds());
-        spdlog::info(
-            "[config] path={} file_version={} defaults_created={} missing_defaults_added={} logging={} log_level={} renderer_crash_guard={} cpu_core_limit={}",
-            configPath,
-            config.settings.metadata.version,
-            config.createdDefaultFile,
-            config.addedMissingDefaults,
-            config.settings.debug.enableLogging,
-            config.settings.debug.logLevel,
-            config.settings.fixes.rendererCrashGuard,
-            config.settings.fixes.cpuCoreLimit);
+        spdlog::info("[config] path={} file_version={} defaults_created={} missing_defaults_added={} logging={} log_level={} renderer_crash_guard={} "
+                     "cpu_core_limit={} display_mode={}",
+                     configPath,
+                     config.settings.metadata.version,
+                     config.createdDefaultFile,
+                     config.addedMissingDefaults,
+                     config.settings.debug.enableLogging,
+                     config.settings.debug.logLevel,
+                     config.settings.fixes.rendererCrashGuard,
+                     config.settings.fixes.cpuCoreLimit,
+                     config.settings.display.mode);
         if (config.addedMissingDefaults)
         {
             spdlog::info("[config] added missing default settings path={}", configPath);

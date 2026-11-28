@@ -27,6 +27,14 @@ namespace AltairFix::UI::Overlay
     /// @param source Present path that observed the frame ("device" or "swapchain").
     void NotifyGamePresented(const char* source);
 
+    /// @brief Releases the ImGui DX9 objects before the game resets the device.
+    void OnDeviceResetBegin();
+
+    /// @brief Recreates the ImGui DX9 objects and, on success, reapplies the mode.
+    /// @param device Game's Direct3D 9 device after the reset.
+    /// @param succeeded Whether the device reset succeeded.
+    void OnDeviceResetEnd(IDirect3DDevice9* device, bool succeeded);
+
     /// @brief Toggles the overlay window.
     void Toggle();
 

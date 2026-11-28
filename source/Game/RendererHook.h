@@ -12,6 +12,8 @@
 
 #include "Game/Executable.h"
 
+#include <cstdint>
+
 namespace AltairFix::Game
 {
     /// @brief Hooks the detected renderer's device creation function.
@@ -51,6 +53,13 @@ namespace AltairFix::Game
 
     /// @brief Enables or disables the display cleanup guards at runtime.
     void SetRendererCrashGuardEnabled(bool enabled);
+
+    /// @brief Reads the resolution currently selected in the game's display options.
+    ///
+    /// @param width Receives the selected width, or 0 when unavailable.
+    /// @param height Receives the selected height, or 0 when unavailable.
+    /// @return @c true when the values are plausible and were returned.
+    [[nodiscard]] bool GetConfiguredResolution(std::uint32_t& width, std::uint32_t& height);
 } // namespace AltairFix::Game
 
 #endif // ALTAIRFIX_GAME_RENDERERHOOK_H

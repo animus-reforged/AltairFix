@@ -1,18 +1,25 @@
 #include "UI/Overlay.h"
 
+#include "Config/Config.h"
+#include "Game/RendererHook.h"
 #include "imgui.h"
 #include "imgui_impl_dx9.h"
 #include "imgui_impl_win32.h"
 #include "imgui_internal.h"
 #include "Logging/Logging.h"
 #include "spdlog/spdlog.h"
+#include "UI/DisplayMode.h"
 #include "UI/Input.h"
 #include "UI/Ui.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <new>
+#include <safetyhook.hpp>
+#include <utility>
 
 namespace
 {
@@ -33,6 +40,15 @@ namespace
 
     /// Game window whose messages drive the Win32 backend.
     HWND g_hwnd = nullptr;
+
+    /// Game device, used to skip overlay drawing while it is lost or needs reset.
+    IDirect3DDevice9* g_device = nullptr;
+
+    /// IDirect3DDevice9::Reset slot (Present is slot 17).
+    constexpr std::size_t kResetVtableIndex = 16;
+
+    /// Hook on Reset so ImGui can release and recreate its DX9 objects.
+    safetyhook::InlineHook* g_resetHook = nullptr;
 
     /// Whether the last rendered frame had the debug window visible.
     bool g_lastRenderedVisible = false;
@@ -204,6 +220,85 @@ namespace
                       cursor.x,
                       cursor.y);
     }
+
+    /// @brief Wraps IDirect3DDevice9::Reset so ImGui survives a resolution change.
+    long WINAPI HookReset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* parameters)
+    {
+        // The game keeps its windowed D3DPP at the old size when the player
+        // selects a new resolution. Copy the selected mode from the game's own
+        // display options so Reset uses the resolution just chosen in Options.
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        const bool monitorSize = AltairFix::UI::DisplayMode::IsBorderlessFullscreen() && AltairFix::UI::DisplayMode::MonitorResolution(width, height);
+        const bool selected = !monitorSize && AltairFix::Game::GetConfiguredResolution(width, height);
+        if (parameters != nullptr && (monitorSize || selected))
+        {
+            spdlog::debug("[overlay] device reset requested backbuffer={}x{} target={}x{} monitor={} windowed={}",
+                          parameters->BackBufferWidth,
+                          parameters->BackBufferHeight,
+                          width,
+                          height,
+                          monitorSize,
+                          parameters->Windowed);
+            parameters->BackBufferWidth = width;
+            parameters->BackBufferHeight = height;
+        }
+
+        AltairFix::UI::Overlay::OnDeviceResetBegin();
+        const long result = g_resetHook->stdcall<long>(device, parameters);
+        AltairFix::UI::Overlay::OnDeviceResetEnd(device, SUCCEEDED(result));
+        spdlog::info("[overlay] device reset handled hr=0x{:08X} t=+{}ms", static_cast<std::uint32_t>(result), AltairFix::Logging::ElapsedMilliseconds());
+        return result;
+    }
+
+    /// @brief Installs the Reset hook on the game's device vtable.
+    void InstallResetHook(IDirect3DDevice9* device)
+    {
+        if (g_resetHook != nullptr || device == nullptr)
+        {
+            return;
+        }
+
+        void* const* vtable = *reinterpret_cast<void***>(device);
+        if (vtable == nullptr)
+        {
+            spdlog::warn("[overlay] reset hook skipped reason=missing-vtable");
+            return;
+        }
+
+        void* target = vtable[kResetVtableIndex];
+        auto created = safetyhook::InlineHook::create(target, reinterpret_cast<void*>(&HookReset), safetyhook::InlineHook::StartDisabled);
+        if (!created)
+        {
+            spdlog::warn("[overlay] reset hook install failed target=0x{:X} safetyhook_error={}",
+                         reinterpret_cast<std::uintptr_t>(target),
+                         static_cast<int>(created.error().type));
+            return;
+        }
+
+        auto* hook = new (std::nothrow) safetyhook::InlineHook(std::move(*created));
+        if (hook == nullptr)
+        {
+            spdlog::warn("[overlay] reset hook install failed target=0x{:X} reason=out-of-memory", reinterpret_cast<std::uintptr_t>(target));
+            return;
+        }
+
+        g_resetHook = hook;
+        const auto enabled = g_resetHook->enable();
+        if (!enabled)
+        {
+            spdlog::warn("[overlay] reset hook enable failed target=0x{:X} safetyhook_error={}",
+                         reinterpret_cast<std::uintptr_t>(target),
+                         static_cast<int>(enabled.error().type));
+            delete g_resetHook;
+            g_resetHook = nullptr;
+            return;
+        }
+
+        spdlog::info("[overlay] reset hook installed target=0x{:X} t=+{}ms",
+                     reinterpret_cast<std::uintptr_t>(target),
+                     AltairFix::Logging::ElapsedMilliseconds());
+    }
 } // namespace
 
 namespace AltairFix::UI::Overlay
@@ -263,10 +358,19 @@ namespace AltairFix::UI::Overlay
             return;
         }
 
+        // The game resets the device when the player changes resolution. ImGui
+        // must release its DX9 objects before that and recreate them afterwards.
+        InstallResetHook(device);
+
         const bool unicode = IsWindowUnicode(hwnd) != FALSE;
         Input::Install(hwnd);
         g_hwnd = hwnd;
+        g_device = device;
         g_initialized = true;
+
+        // Apply the configured window mode before the first overlay frame. The
+        // device was forced windowed at startup, so no Reset is needed here.
+        DisplayMode::Initialize(device, hwnd, Config::GetText("display", "mode"));
 
         RECT client{};
         if (GetClientRect(hwnd, &client) == FALSE)
@@ -287,6 +391,16 @@ namespace AltairFix::UI::Overlay
     {
         if (!g_initialized)
         {
+            return;
+        }
+
+        // A mode switch can put the device into a lost/not-reset state until the
+        // game retries. Drawing then makes ImGui try to recreate textures on a
+        // lost device and assert, so wait for a healthy device first.
+        const HRESULT cooperative = g_device->TestCooperativeLevel();
+        if (cooperative == D3DERR_DEVICELOST || cooperative == D3DERR_DEVICENOTRESET)
+        {
+            g_lastRenderedVisible = false;
             return;
         }
 
@@ -344,6 +458,10 @@ namespace AltairFix::UI::Overlay
         ImGui::Render();
         ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
         g_lastRenderedVisible = visible;
+
+        // A display-mode change from the overlay may need a device reset. Do it
+        // after the frame was submitted so ImGui never draws to a lost device.
+        DisplayMode::ApplyPendingBackbufferSync();
     }
 
     void NotifyGamePresented(const char* source)
@@ -351,6 +469,35 @@ namespace AltairFix::UI::Overlay
         if (!g_gamePresented.exchange(true, std::memory_order_acq_rel))
         {
             spdlog::info("[present] first frame source={} t=+{}ms", source, AltairFix::Logging::ElapsedMilliseconds());
+        }
+    }
+
+    void OnDeviceResetBegin()
+    {
+        if (!g_initialized)
+        {
+            return;
+        }
+
+        ImGui_ImplDX9_InvalidateDeviceObjects();
+        spdlog::debug("[overlay] device objects invalidated t=+{}ms", AltairFix::Logging::ElapsedMilliseconds());
+    }
+
+    void OnDeviceResetEnd(IDirect3DDevice9* device, bool succeeded)
+    {
+        if (!g_initialized)
+        {
+            return;
+        }
+
+        ImGui_ImplDX9_CreateDeviceObjects();
+        if (succeeded)
+        {
+            DisplayMode::OnDeviceReset(device);
+        }
+        else
+        {
+            spdlog::debug("[overlay] device reset failed; display mode left unchanged");
         }
     }
 

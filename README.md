@@ -26,6 +26,7 @@ Ubisoft/Epic launches through `AssassinsCreed_Game.exe`, a selector that picks D
 - **Renderer Reset Crash Guard** — Hooks two renderer cleanup checks and skips invalid resource pointers.
 - **High Core Count Fix** - Spoofs `GetSystemInfo` and `GetProcessAffinityMask` to report at most 31 cores.
 - **DX9 Launch Fix** - Installs a D3D10 detection shim so the Ubisoft selector starts DX9.
+- **Display Modes** — Switches between Fullscreen, Borderless Fullscreen, Borderless Windowed and Windowed from the overlay. Borderless Fullscreen renders at the monitor's native resolution; the other modes use the resolution configured in `Assassin.ini`.
 
 ## Configuration
 
@@ -48,9 +49,13 @@ log_level = 2
 [fixes]
 renderer_crash_guard = true
 cpu_core_limit = true
+
+[display]
+# fullscreen, borderless-fullscreen, borderless-windowed, windowed
+mode = "fullscreen"
 ```
 
-`log_level` uses 0 = Trace through 6 = Off. The overlay's **Fixes** tab toggles the fix settings and writes them back to this file.
+`log_level` uses 0 = Trace through 6 = Off. The overlay's **Fixes** tab toggles the fix settings and writes them back to this file. The **Display** tab switches window modes immediately and saves `display.mode`. The game is forced to create a windowed DX9 device at startup, so the windowed modes switch instantly without a device reset. Switching to or from Borderless Fullscreen performs one DX9 reset to change the backbuffer between native monitor resolution and the game's configured resolution. Resolution changes in the game's Options menu apply immediately, and the cursor is confined to the game window rather than the backbuffer size.
 
 ## Development
 

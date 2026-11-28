@@ -43,6 +43,9 @@ namespace AltairFix::Config
     /// Default state for @c fixes.cpu_core_limit.
     constexpr bool DEFAULT_CPU_CORE_LIMIT = true;
 
+    /// Default window mode for @c [display].
+    constexpr const char* DEFAULT_DISPLAY_MODE = "fullscreen";
+
     /// Contents of the @c [metadata] table.
     struct Metadata
     {
@@ -70,12 +73,20 @@ namespace AltairFix::Config
         bool cpuCoreLimit = DEFAULT_CPU_CORE_LIMIT;
     };
 
+    /// Contents of the @c [display] table.
+    struct Display
+    {
+        /// One of fullscreen, borderless-fullscreen, borderless-windowed, windowed.
+        std::string mode = DEFAULT_DISPLAY_MODE;
+    };
+
     /// All settings exposed by @c AltairFix.toml.
     struct Settings
     {
         Metadata metadata;
         Debug debug;
         Fixes fixes;
+        Display display;
     };
 
     /// Outcome of loading @c AltairFix.toml.
@@ -120,6 +131,14 @@ namespace AltairFix::Config
     /// @param value New value to write.
     /// @return @c true when the file was updated successfully.
     [[nodiscard]] bool SetBool(std::string_view table, std::string_view key, bool value);
+
+    /// @brief Reads a string setting from the configuration file beside the ASI.
+    /// @return The stored value, or an empty string when unavailable.
+    [[nodiscard]] std::string GetText(std::string_view table, std::string_view key);
+
+    /// @brief Sets a string setting, quoting and escaping it as TOML.
+    /// @return @c true when the file was updated successfully.
+    [[nodiscard]] bool SetText(std::string_view table, std::string_view key, std::string_view value);
 } // namespace AltairFix::Config
 
 #endif // ALTAIRFIX_CONFIG_CONFIG_H

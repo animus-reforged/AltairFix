@@ -1,13 +1,17 @@
 #include "Game/RendererHook.h"
 
+#include "Config/Config.h"
 #include "Logging/Logging.h"
+#include "UI/DisplayMode.h"
 
+#include <d3d9.h>
 #include <spdlog/spdlog.h>
 #include <windows.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <new>
 #include <safetyhook.hpp>
@@ -19,6 +23,16 @@ namespace
 
     /// Preferred image base of the DX9 executable.
     constexpr std::uintptr_t kImageBase = 0x00400000;
+
+    /// Display options object at 0x1A257B8. FUN_009d9c50 reads the selected mode
+    /// from its table pointer at +0, flags at +4 and mode index at +0x5C.
+    constexpr std::uintptr_t kDisplayOptionsAddress = 0x01A257B8;
+    constexpr std::uintptr_t kDisplayFlagsOffset = 0x04;
+    constexpr std::uintptr_t kSelectedModeOffset = 0x5C;
+    constexpr std::uintptr_t kModeEntrySize = 0x10;
+
+    /// IDirect3D9::CreateDevice slot, counting IUnknown and STDMETHOD_ methods.
+    constexpr std::size_t kCreateDeviceVtableIndex = 16;
 
     /// First byte of the signature checked before installing the cleanup guard.
     constexpr std::uintptr_t kDisplayCleanupSignatureAddress = 0x00A1ED02;
@@ -56,6 +70,10 @@ namespace
     /// Allocated for the process lifetime. Removing the hook during DLL detach
     /// would run safetyhook's thread suspension while the loader lock is held.
     safetyhook::InlineHook* g_hook = nullptr;
+
+    /// Inline hook on IDirect3D9::CreateDevice that supplies the configured
+    /// backbuffer size instead of letting D3D9 derive it from the window client.
+    safetyhook::InlineHook* g_createDeviceHook = nullptr;
 
     /// MidHook that prevents the display cleanup from dereferencing 0x670.
     safetyhook::MidHook* g_displayCleanupGuard = nullptr;
@@ -165,6 +183,95 @@ namespace
         }
     }
 
+    /// @brief Supplies the configured backbuffer size to a windowed CreateDevice.
+    ///
+    /// The game leaves BackBufferWidth/Height at zero for a windowed device,
+    /// which makes D3D9 use the window client size (nine pixels shorter than the
+    /// configured height because of the title bar). Setting them here keeps the
+    /// device windowed without a reset and gives the full configured resolution.
+    long WINAPI HookCreateDevice(IDirect3D9* self, std::uint32_t adapter, D3DDEVTYPE deviceType, HWND focusWindow, std::uint32_t behaviorFlags,
+                                 D3DPRESENT_PARAMETERS* parameters, IDirect3DDevice9** device)
+    {
+        // The mode table is built after Direct3DCreate9 but before CreateDevice,
+        // so read the selection here rather than when the hook was installed.
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        const bool selected = AltairFix::Game::GetConfiguredResolution(width, height);
+        bool useMonitor = false;
+        if (AltairFix::Config::GetText("display", "mode") == AltairFix::UI::DisplayMode::ToString(AltairFix::UI::DisplayMode::Mode::BorderlessFullscreen))
+        {
+            width = static_cast<std::uint32_t>(std::max(0, GetSystemMetrics(SM_CXSCREEN)));
+            height = static_cast<std::uint32_t>(std::max(0, GetSystemMetrics(SM_CYSCREEN)));
+            useMonitor = width > 0 && height > 0;
+        }
+
+        spdlog::info("[display] create-device observed windowed={} backbuffer={}x{} selected={}x{} use_monitor={}",
+                     parameters != nullptr ? static_cast<int>(parameters->Windowed) : -1,
+                     parameters != nullptr ? parameters->BackBufferWidth : 0,
+                     parameters != nullptr ? parameters->BackBufferHeight : 0,
+                     width,
+                     height,
+                     useMonitor);
+
+        if (parameters != nullptr && (selected || useMonitor) && parameters->Windowed == TRUE &&
+            (parameters->BackBufferWidth == 0 || parameters->BackBufferHeight == 0))
+        {
+            parameters->BackBufferWidth = width;
+            parameters->BackBufferHeight = height;
+        }
+
+        return g_createDeviceHook->stdcall<long>(self, adapter, deviceType, focusWindow, behaviorFlags, parameters, device);
+    }
+
+    /// @brief Hooks CreateDevice on the D3D9 object returned by Direct3DCreate9.
+    void InstallCreateDeviceBackbufferFix(void* d3d)
+    {
+        if (g_createDeviceHook != nullptr || d3d == nullptr)
+        {
+            return;
+        }
+
+        void* const* vtable = *reinterpret_cast<void***>(d3d);
+        if (vtable == nullptr)
+        {
+            spdlog::warn("[display] create-device hook skipped reason=missing-vtable");
+            return;
+        }
+
+        void* target = vtable[kCreateDeviceVtableIndex];
+        auto created = safetyhook::InlineHook::create(target, reinterpret_cast<void*>(&HookCreateDevice), safetyhook::InlineHook::StartDisabled);
+        if (!created)
+        {
+            spdlog::warn("[display] create-device hook install failed target=0x{:X} safetyhook_error={}",
+                         reinterpret_cast<std::uintptr_t>(target),
+                         static_cast<int>(created.error().type));
+            return;
+        }
+
+        auto* hook = new (std::nothrow) safetyhook::InlineHook(std::move(*created));
+        if (hook == nullptr)
+        {
+            spdlog::warn("[display] create-device hook install failed target=0x{:X} reason=out-of-memory", reinterpret_cast<std::uintptr_t>(target));
+            return;
+        }
+
+        g_createDeviceHook = hook;
+        const auto enabled = g_createDeviceHook->enable();
+        if (!enabled)
+        {
+            spdlog::warn("[display] create-device hook enable failed target=0x{:X} safetyhook_error={}",
+                         reinterpret_cast<std::uintptr_t>(target),
+                         static_cast<int>(enabled.error().type));
+            delete g_createDeviceHook;
+            g_createDeviceHook = nullptr;
+            return;
+        }
+
+        spdlog::info("[display] create-device hook installed target=0x{:X} t=+{}ms",
+                     reinterpret_cast<std::uintptr_t>(target),
+                     AltairFix::Logging::ElapsedMilliseconds());
+    }
+
     /// @brief Replacement for @c Direct3DCreate9.
     ///
     /// @param sdkVersion Direct3D SDK version supplied by the game.
@@ -172,7 +279,9 @@ namespace
     void* WINAPI HookDirect3DCreate9(std::uint32_t sdkVersion)
     {
         ReportDeviceCreation("Direct3D 9");
-        return g_hook->stdcall<void*>(sdkVersion);
+        void* d3d = g_hook->stdcall<void*>(sdkVersion);
+        InstallCreateDeviceBackbufferFix(d3d);
+        return d3d;
     }
 
     /// @brief Replacement for @c D3D10CreateDevice.
@@ -405,5 +514,41 @@ namespace AltairFix::Game
     void SetRendererCrashGuardEnabled(bool enabled)
     {
         g_rendererGuardEnabled.store(enabled, std::memory_order_relaxed);
+    }
+
+    bool GetConfiguredResolution(std::uint32_t& width, std::uint32_t& height)
+    {
+        HMODULE module = GetModuleHandleW(nullptr);
+        if (module == nullptr)
+        {
+            return false;
+        }
+
+        auto* moduleBase = reinterpret_cast<std::uint8_t*>(module);
+        const auto* options = moduleBase + (kDisplayOptionsAddress - kImageBase);
+        const auto flags = *reinterpret_cast<const std::uint32_t*>(options + kDisplayFlagsOffset); // NOLINT(performance-no-int-to-ptr)
+        if ((flags & 0x3FFFU) == 0)
+        {
+            return false;
+        }
+
+        const auto* table = *reinterpret_cast<const std::uint8_t* const*>(options);                // NOLINT(performance-no-int-to-ptr)
+        const auto index = *reinterpret_cast<const std::uint32_t*>(options + kSelectedModeOffset); // NOLINT(performance-no-int-to-ptr)
+        if (table == nullptr || index > 63)
+        {
+            return false;
+        }
+
+        const auto* entry = table + (index * kModeEntrySize);
+        const auto selectedWidth = *reinterpret_cast<const std::uint32_t*>(entry);      // NOLINT(performance-no-int-to-ptr)
+        const auto selectedHeight = *reinterpret_cast<const std::uint32_t*>(entry + 4); // NOLINT(performance-no-int-to-ptr)
+        if (selectedWidth < 640 || selectedWidth > 8192 || selectedHeight < 480 || selectedHeight > 4320)
+        {
+            return false;
+        }
+
+        width = selectedWidth;
+        height = selectedHeight;
+        return true;
     }
 } // namespace AltairFix::Game
