@@ -1,6 +1,8 @@
 #include "UI/Ui.h"
 
 #include "Config/Config.h"
+#include "Game/BackgroundAudio.h"
+#include "Game/BackgroundRender.h"
 #include "Game/CpuCoreLimit.h"
 #include "Game/RendererHook.h"
 #include "Logging/Logging.h"
@@ -56,6 +58,48 @@ namespace AltairFix::UI
             ImGui::TextDisabled("Borderless Fullscreen renders at native monitor resolution.");
             ImGui::TextDisabled("Other modes use the in-game render resolution.");
         }
+
+        void DrawFixesTab()
+        {
+            ImGui::Text("CPU cores: %u (game sees %u)",
+                        static_cast<unsigned int>(Game::GetActualProcessorCount()),
+                        static_cast<unsigned int>(Game::GetEffectiveProcessorCount()));
+            bool limitCores = Game::IsCpuCoreLimitEnabled();
+            if (ImGui::Checkbox("Limit CPU cores to 31", &limitCores))
+            {
+                Game::SetCpuCoreLimitEnabled(limitCores);
+                const bool saved = AltairFix::Config::SetBool("fixes", "cpu_core_limit", limitCores);
+                spdlog::info("[cpu] core limit toggled enabled={} saved={} t=+{}ms", limitCores, saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::TextDisabled("Must be enabled before launch for the startup check.");
+
+            ImGui::Separator();
+            bool rendererGuard = Game::IsRendererCrashGuardEnabled();
+            if (ImGui::Checkbox("Guard renderer cleanup crash", &rendererGuard))
+            {
+                Game::SetRendererCrashGuardEnabled(rendererGuard);
+                const bool saved = AltairFix::Config::SetBool("fixes", "renderer_crash_guard", rendererGuard);
+                spdlog::info("[renderer] cleanup guard toggled enabled={} saved={} t=+{}ms", rendererGuard, saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::TextDisabled("Changes apply now and are saved to AltairFix.toml.");
+
+            ImGui::Separator();
+            bool renderUnfocused = Game::IsRenderUnfocused();
+            if (ImGui::Checkbox("Render when unfocused", &renderUnfocused))
+            {
+                Game::SetRenderUnfocused(renderUnfocused);
+                const bool saved = AltairFix::Config::SetBool("fixes", "render_unfocused", renderUnfocused);
+                spdlog::info("[render] unfocused toggled enabled={} saved={} t=+{}ms", renderUnfocused, saved, Logging::ElapsedMilliseconds());
+            }
+
+            bool muteBackground = Game::IsMuteAudioInBackground();
+            if (ImGui::Checkbox("Mute audio in background", &muteBackground))
+            {
+                Game::SetMuteAudioInBackground(muteBackground);
+                const bool saved = AltairFix::Config::SetBool("fixes", "mute_audio_background", muteBackground);
+                spdlog::info("[audio] background mute toggled enabled={} saved={} t=+{}ms", muteBackground, saved, Logging::ElapsedMilliseconds());
+            }
+        }
     } // namespace
 
     void Draw(Game::Renderer renderer, bool* visible)
@@ -81,30 +125,7 @@ namespace AltairFix::UI
 
             if (ImGui::BeginTabItem("Fixes"))
             {
-                ImGui::Text("CPU cores: %u (game sees %u)",
-                            static_cast<unsigned int>(Game::GetActualProcessorCount()),
-                            static_cast<unsigned int>(Game::GetEffectiveProcessorCount()));
-                bool limitCores = Game::IsCpuCoreLimitEnabled();
-                if (ImGui::Checkbox("Limit CPU cores to 31", &limitCores))
-                {
-                    Game::SetCpuCoreLimitEnabled(limitCores);
-                    const bool saved = AltairFix::Config::SetBool("fixes", "cpu_core_limit", limitCores);
-                    spdlog::info("[cpu] core limit toggled enabled={} saved={} t=+{}ms", limitCores, saved, AltairFix::Logging::ElapsedMilliseconds());
-                }
-                ImGui::TextDisabled("Must be enabled before launch for the startup check.");
-
-                ImGui::Separator();
-                bool rendererGuard = Game::IsRendererCrashGuardEnabled();
-                if (ImGui::Checkbox("Guard renderer cleanup crash", &rendererGuard))
-                {
-                    Game::SetRendererCrashGuardEnabled(rendererGuard);
-                    const bool saved = AltairFix::Config::SetBool("fixes", "renderer_crash_guard", rendererGuard);
-                    spdlog::info("[renderer] cleanup guard toggled enabled={} saved={} t=+{}ms",
-                                 rendererGuard,
-                                 saved,
-                                 AltairFix::Logging::ElapsedMilliseconds());
-                }
-                ImGui::TextDisabled("Changes apply now and are saved to AltairFix.toml.");
+                DrawFixesTab();
                 ImGui::EndTabItem();
             }
 

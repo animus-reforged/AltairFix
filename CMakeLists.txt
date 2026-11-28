@@ -29,6 +29,8 @@ include(cmake/Dependencies.cmake)
 add_library(AltairFix SHARED
     source/dllmain.cpp
     source/Config/Config.cpp
+    source/Game/BackgroundAudio.cpp
+    source/Game/BackgroundRender.cpp
     source/Game/CpuCoreLimit.cpp
     source/Game/Executable.cpp
     source/Game/RendererHook.cpp
@@ -58,7 +60,9 @@ target_link_libraries(AltairFix PRIVATE
     safetyhook::safetyhook
     spdlog::spdlog
     tomlplusplus::tomlplusplus
-    user32)
+    user32
+    ole32
+    uuid)
 
 # The configuration module records this value in a freshly created
 # AltairFix.toml and uses it in startup log records.

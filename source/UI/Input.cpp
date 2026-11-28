@@ -1,5 +1,7 @@
 #include "UI/Input.h"
 
+#include "Game/BackgroundAudio.h"
+#include "Game/BackgroundRender.h"
 #include "imgui_impl_win32.h"
 #include "Logging/Logging.h"
 #include "spdlog/spdlog.h"
@@ -102,29 +104,65 @@ namespace
         }
     }
 
-    /// @brief Window procedure that handles the overlay toggle and ImGui input.
-    LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+    /// @brief Updates display-mode and audio state from focus messages.
+    void UpdateFocusState(UINT msg, WPARAM wParam)
     {
-        LogWindowMessage(hwnd, msg, wParam, lParam);
-
         if (msg == WM_ACTIVATE)
         {
             if (LOWORD(wParam) == WA_INACTIVE)
             {
                 AltairFix::UI::DisplayMode::OnFocusLost();
+                AltairFix::Game::OnAudioFocusLost();
             }
             else
             {
                 AltairFix::UI::DisplayMode::OnFocusGained();
+                AltairFix::Game::OnAudioFocusGained();
+            }
+        }
+        else if (msg == WM_ACTIVATEAPP)
+        {
+            if (wParam == 0)
+            {
+                AltairFix::Game::OnAudioFocusLost();
+            }
+            else
+            {
+                AltairFix::Game::OnAudioFocusGained();
             }
         }
         else if (msg == WM_SETFOCUS)
         {
             AltairFix::UI::DisplayMode::OnFocusGained();
+            AltairFix::Game::OnAudioFocusGained();
         }
         else if (msg == WM_KILLFOCUS)
         {
             AltairFix::UI::DisplayMode::OnFocusLost();
+            AltairFix::Game::OnAudioFocusLost();
+        }
+    }
+
+    /// @brief Returns whether a focus-loss message should be hidden from the game.
+    [[nodiscard]] bool HidesFocusLoss(UINT msg, WPARAM wParam)
+    {
+        if (!AltairFix::Game::IsRenderUnfocused())
+        {
+            return false;
+        }
+
+        return (msg == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) || (msg == WM_ACTIVATEAPP && wParam == 0) || msg == WM_KILLFOCUS;
+    }
+
+    /// @brief Window procedure that handles the overlay toggle and ImGui input.
+    LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+    {
+        LogWindowMessage(hwnd, msg, wParam, lParam);
+        UpdateFocusState(msg, wParam);
+
+        if (HidesFocusLoss(msg, wParam))
+        {
+            return 0;
         }
 
         if ((msg == WM_KEYDOWN || msg == WM_KEYUP) && wParam == VK_INSERT)

@@ -15,6 +15,8 @@
 #endif
 
 #include "Config/Config.h"
+#include "Game/BackgroundAudio.h"
+#include "Game/BackgroundRender.h"
 #include "Game/CpuCoreLimit.h"
 #include "Game/Executable.h"
 #include "Game/RendererHook.h"
@@ -104,6 +106,8 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
     const AltairFix::Game::Renderer renderer = AltairFix::Game::DetectRenderer(GetModuleHandleW(nullptr));
     AltairFix::Game::SetRendererCrashGuardEnabled(config.settings.fixes.rendererCrashGuard);
     AltairFix::Game::InstallCpuCoreLimit(config.settings.fixes.cpuCoreLimit);
+    AltairFix::Game::SetRenderUnfocused(config.settings.fixes.renderUnfocused);
+    AltairFix::Game::SetMuteAudioInBackground(config.settings.fixes.muteAudioBackground);
 
     // Open the log before any other work so early failures and the exact ASI
     // location are captured for support reports.
@@ -113,7 +117,7 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
         const std::string configPath = config.path.empty() ? "<unresolved>" : AltairFix::Paths::ToUtf8(config.path.wstring());
         spdlog::info("[core] AltairFix {} attached t=+{}ms", config.settings.metadata.version, AltairFix::Logging::ElapsedMilliseconds());
         spdlog::info("[config] path={} file_version={} defaults_created={} missing_defaults_added={} logging={} log_level={} renderer_crash_guard={} "
-                     "cpu_core_limit={} display_mode={}",
+                     "cpu_core_limit={} render_unfocused={} mute_audio_background={} display_mode={}",
                      configPath,
                      config.settings.metadata.version,
                      config.createdDefaultFile,
@@ -122,6 +126,8 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
                      config.settings.debug.logLevel,
                      config.settings.fixes.rendererCrashGuard,
                      config.settings.fixes.cpuCoreLimit,
+                     config.settings.fixes.renderUnfocused,
+                     config.settings.fixes.muteAudioBackground,
                      config.settings.display.mode);
         if (config.addedMissingDefaults)
         {

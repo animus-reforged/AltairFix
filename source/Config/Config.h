@@ -43,6 +43,12 @@ namespace AltairFix::Config
     /// Default state for @c fixes.cpu_core_limit.
     constexpr bool DEFAULT_CPU_CORE_LIMIT = true;
 
+    /// Default state for @c fixes.render_unfocused.
+    constexpr bool DEFAULT_RENDER_UNFOCUSED = false;
+
+    /// Default state for @c fixes.mute_audio_background.
+    constexpr bool DEFAULT_MUTE_AUDIO_BACKGROUND = false;
+
     /// Default window mode for @c [display].
     constexpr const char* DEFAULT_DISPLAY_MODE = "fullscreen";
 
@@ -71,6 +77,12 @@ namespace AltairFix::Config
 
         /// Whether to report at most 31 CPU cores to the game.
         bool cpuCoreLimit = DEFAULT_CPU_CORE_LIMIT;
+
+        /// Whether the game keeps rendering while its window is unfocused.
+        bool renderUnfocused = DEFAULT_RENDER_UNFOCUSED;
+
+        /// Whether game audio is muted while the window is unfocused.
+        bool muteAudioBackground = DEFAULT_MUTE_AUDIO_BACKGROUND;
     };
 
     /// Contents of the @c [display] table.

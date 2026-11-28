@@ -53,6 +53,12 @@ namespace
                    "# Report at most 31 CPU cores to the game (32-core startup fix).\n"
                    "cpu_core_limit = true\n"
                    "\n"
+                   "# Keep rendering while the game window is not focused.\n"
+                   "render_unfocused = false\n"
+                   "\n"
+                   "# Mute game audio while the game window is not focused.\n"
+                   "mute_audio_background = false\n"
+                   "\n"
                    "[display]\n"
                    "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed\n"
                    "mode = \"";
@@ -245,6 +251,16 @@ namespace
             settings.fixes.cpuCoreLimit = *enabled;
         }
 
+        if (const auto enabled = table["fixes"]["render_unfocused"].value<bool>())
+        {
+            settings.fixes.renderUnfocused = *enabled;
+        }
+
+        if (const auto enabled = table["fixes"]["mute_audio_background"].value<bool>())
+        {
+            settings.fixes.muteAudioBackground = *enabled;
+        }
+
         if (const auto mode = table["display"]["mode"].value<std::string>())
         {
             if (*mode == "fullscreen" || *mode == "borderless-fullscreen" || *mode == "borderless-windowed" || *mode == "windowed")
@@ -383,6 +399,18 @@ namespace
                 .key = "cpu_core_limit",
                 .comment = "# Report at most 31 CPU cores to the game (32-core startup fix).",
                 .value = AltairFix::Config::DEFAULT_CPU_CORE_LIMIT ? "true" : "false",
+            },
+            {
+                .table = "fixes",
+                .key = "render_unfocused",
+                .comment = "# Keep rendering while the game window is not focused.",
+                .value = AltairFix::Config::DEFAULT_RENDER_UNFOCUSED ? "true" : "false",
+            },
+            {
+                .table = "fixes",
+                .key = "mute_audio_background",
+                .comment = "# Mute game audio while the game window is not focused.",
+                .value = AltairFix::Config::DEFAULT_MUTE_AUDIO_BACKGROUND ? "true" : "false",
             },
             {
                 .table = "display",
