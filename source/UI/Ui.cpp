@@ -3,6 +3,7 @@
 #include "Config/Config.h"
 #include "Game/BackgroundAudio.h"
 #include "Game/BackgroundRender.h"
+#include "Game/ControllerFixes.h"
 #include "Game/CpuCoreLimit.h"
 #include "Game/IntroSkip.h"
 #include "Game/PhysicsFix.h"
@@ -137,6 +138,35 @@ namespace AltairFix::UI
                 spdlog::info("[physics] mode selected={} saved={} t=+{}ms", Game::PhysicsFix::ToString(mode), saved, Logging::ElapsedMilliseconds());
             }
             ImGui::SetItemTooltip("Off: no fix.\nFrame Pacer: caps rendering at 60 FPS so the game's built-in physics floor stops firing.");
+
+            ImGui::Separator();
+
+            bool xinput = Game::ControllerFixes::IsXInputEnabled();
+            if (ImGui::Checkbox("XInput controllers", &xinput))
+            {
+                Game::ControllerFixes::SetXInputEnabled(xinput);
+                const bool saved = AltairFix::Config::SetBool("fixes", "xinput_controllers", xinput);
+                spdlog::info("[input] xinput toggled enabled={} saved={} t=+{}ms", xinput, saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::SetItemTooltip("Adds XInput pads for connected controllers using the game's own pad objects.");
+
+            bool hotplug = Game::ControllerFixes::IsHotplugEnabled();
+            if (ImGui::Checkbox("Controller hotplug", &hotplug))
+            {
+                Game::ControllerFixes::SetHotplugEnabled(hotplug);
+                const bool saved = AltairFix::Config::SetBool("fixes", "controller_hotplug", hotplug);
+                spdlog::info("[input] hotplug toggled enabled={} saved={} t=+{}ms", hotplug, saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::SetItemTooltip("Scans XInput ports every frame and adds controllers connected after startup.");
+
+            bool ps3 = Game::ControllerFixes::IsPs3Controls();
+            if (ImGui::Checkbox("PS3-style controls", &ps3))
+            {
+                Game::ControllerFixes::SetPs3Controls(ps3);
+                const bool saved = AltairFix::Config::SetBool("fixes", "ps3_controls", ps3);
+                spdlog::info("[input] PS3 controls toggled enabled={} saved={} t=+{}ms", ps3, saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::SetItemTooltip("Swaps trigger and bumper controls to the PS3 layout.");
         }
     } // namespace
 

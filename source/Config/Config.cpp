@@ -68,6 +68,11 @@ namespace
                    "# High-FPS physics fix: off or pacer (60 FPS cap).\n"
                    "physics_mode = \"off\"\n"
                    "\n"
+                   "# Runtime controller fixes.\n"
+                   "xinput_controllers = false\n"
+                   "controller_hotplug = false\n"
+                   "ps3_controls = false\n"
+                   "\n"
                    "[display]\n"
                    "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed\n"
                    "mode = \"";
@@ -247,6 +252,23 @@ namespace
         }
     }
 
+    /// @brief Applies the controller fix booleans.
+    void ApplyControllerSettings(const toml::table& table, AltairFix::Config::Settings& settings)
+    {
+        if (const auto enabled = table["fixes"]["xinput_controllers"].value<bool>())
+        {
+            settings.fixes.xinputControllers = *enabled;
+        }
+        if (const auto enabled = table["fixes"]["controller_hotplug"].value<bool>())
+        {
+            settings.fixes.controllerHotplug = *enabled;
+        }
+        if (const auto enabled = table["fixes"]["ps3_controls"].value<bool>())
+        {
+            settings.fixes.ps3Controls = *enabled;
+        }
+    }
+
     /// @brief Applies the parsed TOML values to the settings.
     ///
     /// Missing tables or keys are ignored, leaving the corresponding default
@@ -304,6 +326,7 @@ namespace
 
         ApplyTelemetryMode(table, settings, warning);
         ApplyPhysicsMode(table, settings, warning);
+        ApplyControllerSettings(table, settings);
 
         if (const auto enabled = table["fixes"]["skip_intro"].value<bool>())
         {
@@ -478,6 +501,24 @@ namespace
                 .key = "physics_mode",
                 .comment = "# High-FPS physics fix: off or pacer (60 FPS cap).",
                 .value = std::string("\"") + AltairFix::Config::DEFAULT_PHYSICS_MODE + "\"",
+            },
+            {
+                .table = "fixes",
+                .key = "xinput_controllers",
+                .comment = "# Enable XInput controller pads at runtime.",
+                .value = AltairFix::Config::DEFAULT_XINPUT_CONTROLLERS ? "true" : "false",
+            },
+            {
+                .table = "fixes",
+                .key = "controller_hotplug",
+                .comment = "# Detect controllers connected after startup.",
+                .value = AltairFix::Config::DEFAULT_CONTROLLER_HOTPLUG ? "true" : "false",
+            },
+            {
+                .table = "fixes",
+                .key = "ps3_controls",
+                .comment = "# Swap trigger and bumper controls (PS3 style).",
+                .value = AltairFix::Config::DEFAULT_PS3_CONTROLS ? "true" : "false",
             },
             {
                 .table = "display",

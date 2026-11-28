@@ -30,6 +30,7 @@ add_library(AltairFix SHARED
     source/dllmain.cpp
     source/Config/Config.cpp
     source/Game/BackgroundAudio.cpp
+    source/Game/ControllerFixes.cpp
     source/Game/BackgroundRender.cpp
     source/Game/CpuCoreLimit.cpp
     source/Game/Executable.cpp

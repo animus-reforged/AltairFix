@@ -58,6 +58,15 @@ namespace AltairFix::Config
     /// Default value for @c fixes.physics_mode.
     constexpr const char* DEFAULT_PHYSICS_MODE = "off";
 
+    /// Default state for @c fixes.xinput_controllers.
+    constexpr bool DEFAULT_XINPUT_CONTROLLERS = false;
+
+    /// Default state for @c fixes.controller_hotplug.
+    constexpr bool DEFAULT_CONTROLLER_HOTPLUG = false;
+
+    /// Default state for @c fixes.ps3_controls.
+    constexpr bool DEFAULT_PS3_CONTROLS = false;
+
     /// Default window mode for @c [display].
     constexpr const char* DEFAULT_DISPLAY_MODE = "fullscreen";
 
@@ -101,6 +110,15 @@ namespace AltairFix::Config
 
         /// High-FPS physics fix: off or pacer.
         std::string physicsMode = DEFAULT_PHYSICS_MODE;
+
+        /// Whether XInput controller pads are enabled at runtime.
+        bool xinputControllers = DEFAULT_XINPUT_CONTROLLERS;
+
+        /// Whether newly connected controllers are detected each frame.
+        bool controllerHotplug = DEFAULT_CONTROLLER_HOTPLUG;
+
+        /// Whether PS3-style trigger/bumper controls are applied.
+        bool ps3Controls = DEFAULT_PS3_CONTROLS;
     };
 
     /// Contents of the @c [display] table.

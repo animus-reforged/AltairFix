@@ -17,6 +17,7 @@
 #include "Config/Config.h"
 #include "Game/BackgroundAudio.h"
 #include "Game/BackgroundRender.h"
+#include "Game/ControllerFixes.h"
 #include "Game/CpuCoreLimit.h"
 #include "Game/Executable.h"
 #include "Game/IntroSkip.h"
@@ -37,6 +38,12 @@ namespace
     /// DllMain releases the loader lock and reads this value.
     AltairFix::Game::Renderer g_detectedRenderer = AltairFix::Game::Renderer::Unknown;
 
+    /// Controller settings are applied from the worker thread, after the game's
+    /// allocator and pad manager exist.
+    bool g_xinputConfig = false;
+    bool g_hotplugConfig = false;
+    bool g_ps3Config = false;
+
     /// @brief Worker-thread entry point that installs the renderer hook and
     ///        the in-game overlay.
     ///
@@ -53,6 +60,11 @@ namespace
 
         AltairFix::Game::LogCpuCoreLimitStatus();
         AltairFix::Game::PhysicsFix::LogStatus();
+        AltairFix::Game::ControllerFixes::Install();
+        AltairFix::Game::ControllerFixes::SetXInputEnabled(g_xinputConfig);
+        AltairFix::Game::ControllerFixes::SetHotplugEnabled(g_hotplugConfig);
+        AltairFix::Game::ControllerFixes::SetPs3Controls(g_ps3Config);
+        AltairFix::Game::ControllerFixes::LogStatus();
         AltairFix::Game::IntroSkip::InstallIntroSkip();
         AltairFix::Game::IntroSkip::LogStatus();
         AltairFix::Game::InstallTelemetryBlock();
@@ -118,6 +130,9 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
     AltairFix::Game::SetMode(AltairFix::Game::FromString(config.settings.fixes.telemetryMode));
     AltairFix::Game::IntroSkip::SetEnabled(config.settings.fixes.skipIntro);
     AltairFix::Game::PhysicsFix::SetMode(AltairFix::Game::PhysicsFix::FromString(config.settings.fixes.physicsMode));
+    g_xinputConfig = config.settings.fixes.xinputControllers;
+    g_hotplugConfig = config.settings.fixes.controllerHotplug;
+    g_ps3Config = config.settings.fixes.ps3Controls;
 
     // Open the log before any other work so early failures and the exact ASI
     // location are captured for support reports.
@@ -127,7 +142,8 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
         const std::string configPath = config.path.empty() ? "<unresolved>" : AltairFix::Paths::ToUtf8(config.path.wstring());
         spdlog::info("[core] AltairFix {} attached t=+{}ms", config.settings.metadata.version, AltairFix::Logging::ElapsedMilliseconds());
         spdlog::info("[config] path={} file_version={} defaults_created={} missing_defaults_added={} logging={} log_level={} renderer_crash_guard={} "
-                     "cpu_core_limit={} render_unfocused={} mute_audio_background={} telemetry_mode={} skip_intro={} physics_mode={} display_mode={}",
+                     "cpu_core_limit={} render_unfocused={} mute_audio_background={} telemetry_mode={} skip_intro={} physics_mode={} "
+                     "xinput_controllers={} controller_hotplug={} ps3_controls={} display_mode={}",
                      configPath,
                      config.settings.metadata.version,
                      config.createdDefaultFile,
@@ -141,6 +157,9 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
                      config.settings.fixes.telemetryMode,
                      config.settings.fixes.skipIntro,
                      config.settings.fixes.physicsMode,
+                     config.settings.fixes.xinputControllers,
+                     config.settings.fixes.controllerHotplug,
+                     config.settings.fixes.ps3Controls,
                      config.settings.display.mode);
         if (config.addedMissingDefaults)
         {
