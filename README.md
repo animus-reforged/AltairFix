@@ -32,6 +32,7 @@ Ubisoft/Epic launches through `AssassinsCreed_Game.exe`, a selector that picks D
 - **Skip Intro** — Skips the startup `.bik` movies and goes straight to the main menu.
 - **Physics Fix** — Off or a 60 FPS frame pacer to prevent high-FPS Leap of Faith deaths.
 - **Controller Fixes** — Runtime XInput pads, controller hotplug detection and PS3-style trigger/bumper controls.
+- **Graphics Tweaks** — Sliders for distance LOD, NPC count, shadow distance, cull distances and shadow resolution, plus an MSAA-unlock toggle.
 
 ## Configuration
 
@@ -62,6 +63,15 @@ physics_mode = "off"    # off or pacer
 xinput_controllers = false
 controller_hotplug = false
 ps3_controls = false
+
+[graphics]
+distance_lod = 5
+max_npcs = 105
+shadow_distance = 4
+cull_small = 1.0
+cull_medium = 1.0
+shadow_size = 1024
+msaa_all_resolutions = false
 
 [display]
 # fullscreen, borderless-fullscreen, borderless-windowed, windowed

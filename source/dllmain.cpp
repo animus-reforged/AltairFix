@@ -20,6 +20,7 @@
 #include "Game/ControllerFixes.h"
 #include "Game/CpuCoreLimit.h"
 #include "Game/Executable.h"
+#include "Game/GraphicsTweaks.h"
 #include "Game/IntroSkip.h"
 #include "Game/PhysicsFix.h"
 #include "Game/RendererHook.h"
@@ -44,6 +45,9 @@ namespace
     bool g_hotplugConfig = false;
     bool g_ps3Config = false;
 
+    /// Graphics tweaks are applied from the worker thread.
+    AltairFix::Game::GraphicsTweaks::Settings g_graphicsConfig{};
+
     /// @brief Worker-thread entry point that installs the renderer hook and
     ///        the in-game overlay.
     ///
@@ -64,6 +68,8 @@ namespace
         AltairFix::Game::ControllerFixes::SetXInputEnabled(g_xinputConfig);
         AltairFix::Game::ControllerFixes::SetHotplugEnabled(g_hotplugConfig);
         AltairFix::Game::ControllerFixes::SetPs3Controls(g_ps3Config);
+        AltairFix::Game::GraphicsTweaks::Apply(g_graphicsConfig);
+        AltairFix::Game::GraphicsTweaks::LogStatus();
         AltairFix::Game::ControllerFixes::LogStatus();
         AltairFix::Game::IntroSkip::InstallIntroSkip();
         AltairFix::Game::IntroSkip::LogStatus();
@@ -133,6 +139,13 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
     g_xinputConfig = config.settings.fixes.xinputControllers;
     g_hotplugConfig = config.settings.fixes.controllerHotplug;
     g_ps3Config = config.settings.fixes.ps3Controls;
+    g_graphicsConfig.distanceLod = config.settings.graphics.distanceLod;
+    g_graphicsConfig.maxNpcs = config.settings.graphics.maxNpcs;
+    g_graphicsConfig.shadowDistance = config.settings.graphics.shadowDistance;
+    g_graphicsConfig.cullSmall = config.settings.graphics.cullSmall;
+    g_graphicsConfig.cullMedium = config.settings.graphics.cullMedium;
+    g_graphicsConfig.shadowSize = config.settings.graphics.shadowSize;
+    g_graphicsConfig.msaaAllResolutions = config.settings.graphics.msaaAllResolutions;
 
     // Open the log before any other work so early failures and the exact ASI
     // location are captured for support reports.

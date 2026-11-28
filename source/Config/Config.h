@@ -52,6 +52,15 @@ namespace AltairFix::Config
     /// Default value for @c fixes.telemetry_mode.
     constexpr const char* DEFAULT_TELEMETRY_MODE = "off";
 
+    /// Defaults for the @c [graphics] table.
+    constexpr int DEFAULT_DISTANCE_LOD = 5;
+    constexpr int DEFAULT_MAX_NPCS = 105;
+    constexpr int DEFAULT_SHADOW_DISTANCE = 4;
+    constexpr float DEFAULT_CULL_SMALL = 1.0F;
+    constexpr float DEFAULT_CULL_MEDIUM = 1.0F;
+    constexpr int DEFAULT_SHADOW_SIZE = 1024;
+    constexpr bool DEFAULT_MSAA_ALL_RESOLUTIONS = false;
+
     /// Default state for @c fixes.skip_intro.
     constexpr bool DEFAULT_SKIP_INTRO = false;
 
@@ -121,6 +130,18 @@ namespace AltairFix::Config
         bool ps3Controls = DEFAULT_PS3_CONTROLS;
     };
 
+    /// Contents of the @c [graphics] table.
+    struct Graphics
+    {
+        int distanceLod = DEFAULT_DISTANCE_LOD;
+        int maxNpcs = DEFAULT_MAX_NPCS;
+        int shadowDistance = DEFAULT_SHADOW_DISTANCE;
+        float cullSmall = DEFAULT_CULL_SMALL;
+        float cullMedium = DEFAULT_CULL_MEDIUM;
+        int shadowSize = DEFAULT_SHADOW_SIZE;
+        bool msaaAllResolutions = DEFAULT_MSAA_ALL_RESOLUTIONS;
+    };
+
     /// Contents of the @c [display] table.
     struct Display
     {
@@ -134,6 +155,7 @@ namespace AltairFix::Config
         Metadata metadata;
         Debug debug;
         Fixes fixes;
+        Graphics graphics;
         Display display;
     };
 

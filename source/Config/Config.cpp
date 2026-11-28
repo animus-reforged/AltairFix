@@ -3,6 +3,7 @@
 #include "Paths/Paths.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -72,6 +73,15 @@ namespace
                    "xinput_controllers = false\n"
                    "controller_hotplug = false\n"
                    "ps3_controls = false\n"
+                   "\n"
+                   "[graphics]\n"
+                   "distance_lod = 5\n"
+                   "max_npcs = 105\n"
+                   "shadow_distance = 4\n"
+                   "cull_small = 1.0\n"
+                   "cull_medium = 1.0\n"
+                   "shadow_size = 1024\n"
+                   "msaa_all_resolutions = false\n"
                    "\n"
                    "[display]\n"
                    "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed\n"
@@ -269,6 +279,99 @@ namespace
         }
     }
 
+    /// @brief Applies and validates the graphics tweaks.
+    void ApplyGraphicsIntSettings(const toml::table& table, AltairFix::Config::Settings& settings, std::string& warning)
+    {
+        auto& graphics = settings.graphics;
+        if (const auto value = table["graphics"]["distance_lod"].value<int64_t>())
+        {
+            if (*value >= 0 && *value <= 8)
+            {
+                graphics.distanceLod = static_cast<int>(*value);
+            }
+            else
+            {
+                AppendWarning(warning, "graphics.distance_lod must be between 0 and 8; using default.");
+            }
+        }
+
+        if (const auto value = table["graphics"]["max_npcs"].value<int64_t>())
+        {
+            if (*value >= 60 && *value <= 200)
+            {
+                graphics.maxNpcs = static_cast<int>(*value);
+            }
+            else
+            {
+                AppendWarning(warning, "graphics.max_npcs must be between 60 and 200; using default.");
+            }
+        }
+
+        if (const auto value = table["graphics"]["shadow_distance"].value<int64_t>())
+        {
+            if (*value >= 0 && *value <= 4)
+            {
+                graphics.shadowDistance = static_cast<int>(*value);
+            }
+            else
+            {
+                AppendWarning(warning, "graphics.shadow_distance must be between 0 and 4; using default.");
+            }
+        }
+    }
+
+    void ApplyGraphicsOtherSettings(const toml::table& table, AltairFix::Config::Settings& settings, std::string& warning)
+    {
+        auto& graphics = settings.graphics;
+        if (const auto value = table["graphics"]["cull_small"].value<double>())
+        {
+            if (*value >= 1.0 && *value <= 2.0)
+            {
+                graphics.cullSmall = static_cast<float>(*value);
+            }
+            else
+            {
+                AppendWarning(warning, "graphics.cull_small must be between 1.0 and 2.0; using default.");
+            }
+        }
+
+        if (const auto value = table["graphics"]["cull_medium"].value<double>())
+        {
+            if (*value >= 1.0 && *value <= 2.0)
+            {
+                graphics.cullMedium = static_cast<float>(*value);
+            }
+            else
+            {
+                AppendWarning(warning, "graphics.cull_medium must be between 1.0 and 2.0; using default.");
+            }
+        }
+
+        if (const auto value = table["graphics"]["shadow_size"].value<int64_t>())
+        {
+            constexpr std::array<int, 6> allowed = {512, 640, 768, 1024, 2048, 4096};
+            if (std::ranges::find(allowed, static_cast<int>(*value)) != allowed.end())
+            {
+                graphics.shadowSize = static_cast<int>(*value);
+            }
+            else
+            {
+                AppendWarning(warning, "graphics.shadow_size must be 512, 640, 768, 1024, 2048 or 4096; using default.");
+            }
+        }
+
+        if (const auto enabled = table["graphics"]["msaa_all_resolutions"].value<bool>())
+        {
+            graphics.msaaAllResolutions = *enabled;
+        }
+    }
+
+    void ApplyGraphicsSettings(const toml::table& table, AltairFix::Config::Settings& settings, std::string& warning)
+    {
+        ApplyGraphicsIntSettings(table, settings, warning);
+        ApplyGraphicsOtherSettings(table, settings, warning);
+    }
+
     /// @brief Applies the parsed TOML values to the settings.
     ///
     /// Missing tables or keys are ignored, leaving the corresponding default
@@ -327,6 +430,7 @@ namespace
         ApplyTelemetryMode(table, settings, warning);
         ApplyPhysicsMode(table, settings, warning);
         ApplyControllerSettings(table, settings);
+        ApplyGraphicsSettings(table, settings, warning);
 
         if (const auto enabled = table["fixes"]["skip_intro"].value<bool>())
         {
@@ -519,6 +623,48 @@ namespace
                 .key = "ps3_controls",
                 .comment = "# Swap trigger and bumper controls (PS3 style).",
                 .value = AltairFix::Config::DEFAULT_PS3_CONTROLS ? "true" : "false",
+            },
+            {
+                .table = "graphics",
+                .key = "distance_lod",
+                .comment = "# Distance LOD level (0-8).",
+                .value = std::to_string(AltairFix::Config::DEFAULT_DISTANCE_LOD),
+            },
+            {
+                .table = "graphics",
+                .key = "max_npcs",
+                .comment = "# Maximum NPC count (60-200).",
+                .value = std::to_string(AltairFix::Config::DEFAULT_MAX_NPCS),
+            },
+            {
+                .table = "graphics",
+                .key = "shadow_distance",
+                .comment = "# Shadow distance level (0-4).",
+                .value = std::to_string(AltairFix::Config::DEFAULT_SHADOW_DISTANCE),
+            },
+            {
+                .table = "graphics",
+                .key = "cull_small",
+                .comment = "# Small object cull distance modifier (1.0-2.0).",
+                .value = std::to_string(AltairFix::Config::DEFAULT_CULL_SMALL),
+            },
+            {
+                .table = "graphics",
+                .key = "cull_medium",
+                .comment = "# Medium object cull distance modifier (1.0-2.0).",
+                .value = std::to_string(AltairFix::Config::DEFAULT_CULL_MEDIUM),
+            },
+            {
+                .table = "graphics",
+                .key = "shadow_size",
+                .comment = "# Shadow map size: 512, 640, 768, 1024, 2048 or 4096.",
+                .value = std::to_string(AltairFix::Config::DEFAULT_SHADOW_SIZE),
+            },
+            {
+                .table = "graphics",
+                .key = "msaa_all_resolutions",
+                .comment = "# Allow MSAA at all resolutions.",
+                .value = AltairFix::Config::DEFAULT_MSAA_ALL_RESOLUTIONS ? "true" : "false",
             },
             {
                 .table = "display",

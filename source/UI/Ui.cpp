@@ -5,6 +5,7 @@
 #include "Game/BackgroundRender.h"
 #include "Game/ControllerFixes.h"
 #include "Game/CpuCoreLimit.h"
+#include "Game/GraphicsTweaks.h"
 #include "Game/IntroSkip.h"
 #include "Game/PhysicsFix.h"
 #include "Game/RendererHook.h"
@@ -16,6 +17,7 @@
 #include <imgui.h>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -168,6 +170,94 @@ namespace AltairFix::UI
             }
             ImGui::SetItemTooltip("Swaps trigger and bumper controls to the PS3 layout.");
         }
+
+        void PersistGraphics(const Game::GraphicsTweaks::Settings& settings)
+        {
+            (void)Config::SetText("graphics", "distance_lod", std::to_string(settings.distanceLod));
+            (void)Config::SetText("graphics", "max_npcs", std::to_string(settings.maxNpcs));
+            (void)Config::SetText("graphics", "shadow_distance", std::to_string(settings.shadowDistance));
+            (void)Config::SetText("graphics", "cull_small", std::to_string(settings.cullSmall));
+            (void)Config::SetText("graphics", "cull_medium", std::to_string(settings.cullMedium));
+            (void)Config::SetText("graphics", "shadow_size", std::to_string(settings.shadowSize));
+            (void)Config::SetBool("graphics", "msaa_all_resolutions", settings.msaaAllResolutions);
+        }
+
+        void DrawGraphicsTab()
+        {
+            auto settings = Game::GraphicsTweaks::Current();
+
+            if (ImGui::SliderInt("Distance LOD", &settings.distanceLod, 0, 8))
+            {
+                Game::GraphicsTweaks::Apply(settings);
+                PersistGraphics(settings);
+                spdlog::info("[graphics] distance_lod={}", settings.distanceLod);
+            }
+            ImGui::SetItemTooltip("Level of detail distance (0-8). Higher values show distant detail farther out.");
+
+            if (ImGui::SliderInt("Max NPCs", &settings.maxNpcs, 60, 200))
+            {
+                Game::GraphicsTweaks::Apply(settings);
+                PersistGraphics(settings);
+                spdlog::info("[graphics] max_npcs={}", settings.maxNpcs);
+            }
+            ImGui::SetItemTooltip("Maximum NPC count. Values above the original 105 limit are experimental.");
+
+            if (ImGui::SliderInt("Shadow Distance", &settings.shadowDistance, 0, 4))
+            {
+                Game::GraphicsTweaks::Apply(settings);
+                PersistGraphics(settings);
+                spdlog::info("[graphics] shadow_distance={}", settings.shadowDistance);
+            }
+            ImGui::SetItemTooltip("Shadow distance level (0-4). Values above 4 remove all shadows.");
+
+            if (ImGui::SliderFloat("Small cull modifier", &settings.cullSmall, 1.0F, 2.0F, "%.2f"))
+            {
+                Game::GraphicsTweaks::Apply(settings);
+                PersistGraphics(settings);
+                spdlog::info("[graphics] cull_small={:.2f}", settings.cullSmall);
+            }
+            ImGui::SetItemTooltip("Divides small-object cull distances; higher values show more small objects.");
+
+            if (ImGui::SliderFloat("Medium cull modifier", &settings.cullMedium, 1.0F, 2.0F, "%.2f"))
+            {
+                Game::GraphicsTweaks::Apply(settings);
+                PersistGraphics(settings);
+                spdlog::info("[graphics] cull_medium={:.2f}", settings.cullMedium);
+            }
+            ImGui::SetItemTooltip("Divides medium-object cull distances; higher values show more medium objects.");
+
+            constexpr std::array<int, 6> shadowSizes = {512, 640, 768, 1024, 2048, 4096};
+            int shadowIndex = 0;
+            const int* const found = std::ranges::find(shadowSizes, settings.shadowSize);
+            if (found != shadowSizes.end())
+            {
+                shadowIndex = static_cast<int>(std::distance(shadowSizes.begin(), found));
+            }
+
+            if (ImGui::Combo("Shadow Resolution",
+                             &shadowIndex,
+                             "512\0"
+                             "640\0"
+                             "768\0"
+                             "1024\0"
+                             "2048\0"
+                             "4096\0"))
+            {
+                settings.shadowSize = shadowSizes[static_cast<std::size_t>(shadowIndex)];
+                Game::GraphicsTweaks::Apply(settings);
+                PersistGraphics(settings);
+                spdlog::info("[graphics] shadow_size={}", settings.shadowSize);
+            }
+            ImGui::SetItemTooltip("Shadow map size. 2048/4096 are experimental and may not be fully applied by the game.");
+
+            if (ImGui::Checkbox("MSAA at all resolutions", &settings.msaaAllResolutions))
+            {
+                Game::GraphicsTweaks::Apply(settings);
+                PersistGraphics(settings);
+                spdlog::info("[graphics] msaa_all_resolutions={}", settings.msaaAllResolutions);
+            }
+            ImGui::SetItemTooltip("Removes the resolution gate that disables MSAA. Set Multisampling in the game's options.");
+        }
     } // namespace
 
     void Draw(Game::Renderer renderer, bool* visible)
@@ -194,6 +284,12 @@ namespace AltairFix::UI
             if (ImGui::BeginTabItem("Fixes"))
             {
                 DrawFixesTab();
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem("Graphics"))
+            {
+                DrawGraphicsTab();
                 ImGui::EndTabItem();
             }
 

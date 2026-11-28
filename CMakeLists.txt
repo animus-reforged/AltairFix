@@ -34,6 +34,7 @@ add_library(AltairFix SHARED
     source/Game/BackgroundRender.cpp
     source/Game/CpuCoreLimit.cpp
     source/Game/Executable.cpp
+    source/Game/GraphicsTweaks.cpp
     source/Game/IntroSkip.cpp
     source/Game/PhysicsFix.cpp
     source/Game/RendererHook.cpp
