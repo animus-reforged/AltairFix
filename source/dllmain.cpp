@@ -19,6 +19,7 @@
 #include "Game/BackgroundRender.h"
 #include "Game/CpuCoreLimit.h"
 #include "Game/Executable.h"
+#include "Game/IntroSkip.h"
 #include "Game/RendererHook.h"
 #include "Game/TelemetryBlock.h"
 #include "Game/WindowedDevice.h"
@@ -50,6 +51,8 @@ namespace
         spdlog::info("[core] hook worker started t=+{}ms", AltairFix::Logging::ElapsedMilliseconds());
 
         AltairFix::Game::LogCpuCoreLimitStatus();
+        AltairFix::Game::IntroSkip::InstallIntroSkip();
+        AltairFix::Game::IntroSkip::LogStatus();
         AltairFix::Game::InstallTelemetryBlock();
         // Force a windowed device before the game creates its window, so the
         // overlay can switch display modes without resetting the device.
@@ -111,6 +114,7 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
     AltairFix::Game::SetRenderUnfocused(config.settings.fixes.renderUnfocused);
     AltairFix::Game::SetMuteAudioInBackground(config.settings.fixes.muteAudioBackground);
     AltairFix::Game::SetMode(AltairFix::Game::FromString(config.settings.fixes.telemetryMode));
+    AltairFix::Game::IntroSkip::SetEnabled(config.settings.fixes.skipIntro);
 
     // Open the log before any other work so early failures and the exact ASI
     // location are captured for support reports.
@@ -120,7 +124,7 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
         const std::string configPath = config.path.empty() ? "<unresolved>" : AltairFix::Paths::ToUtf8(config.path.wstring());
         spdlog::info("[core] AltairFix {} attached t=+{}ms", config.settings.metadata.version, AltairFix::Logging::ElapsedMilliseconds());
         spdlog::info("[config] path={} file_version={} defaults_created={} missing_defaults_added={} logging={} log_level={} renderer_crash_guard={} "
-                     "cpu_core_limit={} render_unfocused={} mute_audio_background={} telemetry_mode={} display_mode={}",
+                     "cpu_core_limit={} render_unfocused={} mute_audio_background={} telemetry_mode={} skip_intro={} display_mode={}",
                      configPath,
                      config.settings.metadata.version,
                      config.createdDefaultFile,
@@ -132,6 +136,7 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
                      config.settings.fixes.renderUnfocused,
                      config.settings.fixes.muteAudioBackground,
                      config.settings.fixes.telemetryMode,
+                     config.settings.fixes.skipIntro,
                      config.settings.display.mode);
         if (config.addedMissingDefaults)
         {

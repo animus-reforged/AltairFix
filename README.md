@@ -29,6 +29,7 @@ Ubisoft/Epic launches through `AssassinsCreed_Game.exe`, a selector that picks D
 - **Display Modes** — Switches between Fullscreen, Borderless Fullscreen, Borderless Windowed and Windowed from the overlay. Borderless Fullscreen renders at the monitor's native resolution; the other modes use the resolution configured in `Assassin.ini`.
 - **Background Behavior** — Can keep rendering and mute game audio while the window is unfocused.
 - **Telemetry Block** — Off, DNS (fail `gconnect.ubi.com` lookups only) or Flag (set the game's `/notracking` switch, also disabling analytics).
+- **Skip Intro** — Skips the startup `.bik` movies and goes straight to the main menu.
 
 ## Configuration
 
@@ -54,6 +55,7 @@ cpu_core_limit = true
 render_unfocused = false
 mute_audio_background = false
 telemetry_mode = "off"  # off, dns or flag
+skip_intro = false
 
 [display]
 # fullscreen, borderless-fullscreen, borderless-windowed, windowed

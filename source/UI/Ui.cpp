@@ -4,6 +4,7 @@
 #include "Game/BackgroundAudio.h"
 #include "Game/BackgroundRender.h"
 #include "Game/CpuCoreLimit.h"
+#include "Game/IntroSkip.h"
 #include "Game/RendererHook.h"
 #include "Game/TelemetryBlock.h"
 #include "Logging/Logging.h"
@@ -112,6 +113,15 @@ namespace AltairFix::UI
             }
             ImGui::SetItemTooltip(
                 "Off: no blocking.\nDNS: fail gconnect.ubi.com lookups only.\nFlag: set the game's /notracking flag (also disables analytics).");
+
+            bool skipIntro = Game::IntroSkip::IsEnabled();
+            if (ImGui::Checkbox("Skip intro videos", &skipIntro))
+            {
+                Game::IntroSkip::SetEnabled(skipIntro);
+                const bool saved = AltairFix::Config::SetBool("fixes", "skip_intro", skipIntro);
+                spdlog::info("[intro] skip toggled enabled={} saved={} t=+{}ms", skipIntro, saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::SetItemTooltip("Skips the .bik movies played on startup and goes straight to the main menu.");
         }
     } // namespace
 

@@ -62,6 +62,9 @@ namespace
                    "# Telemetry mode: off, dns (block gconnect.ubi.com) or flag (/notracking).\n"
                    "telemetry_mode = \"off\"\n"
                    "\n"
+                   "# Skip the startup .bik movies.\n"
+                   "skip_intro = false\n"
+                   "\n"
                    "[display]\n"
                    "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed\n"
                    "mode = \"";
@@ -209,14 +212,6 @@ namespace
         OutputDebugStringA(line.c_str());
     }
 
-    /// @brief Applies the parsed TOML values to the settings.
-    ///
-    /// Missing tables or keys are ignored, leaving the corresponding default
-    /// in place. Out-of-range values are reported through @p warning.
-    ///
-    /// @param table Parsed TOML document.
-    /// @param settings Settings to update.
-    /// @param warning Receives non-fatal validation messages.
     /// @brief Applies and validates the telemetry mode.
     void ApplyTelemetryMode(const toml::table& table, AltairFix::Config::Settings& settings, std::string& warning)
     {
@@ -233,6 +228,14 @@ namespace
         }
     }
 
+    /// @brief Applies the parsed TOML values to the settings.
+    ///
+    /// Missing tables or keys are ignored, leaving the corresponding default
+    /// in place. Out-of-range values are reported through @p warning.
+    ///
+    /// @param table Parsed TOML document.
+    /// @param settings Settings to update.
+    /// @param warning Receives non-fatal validation messages.
     void ApplyTable(const toml::table& table, AltairFix::Config::Settings& settings, std::string& warning)
     {
         if (const auto version = table["metadata"]["version"].value<std::string>())
@@ -281,6 +284,11 @@ namespace
         }
 
         ApplyTelemetryMode(table, settings, warning);
+
+        if (const auto enabled = table["fixes"]["skip_intro"].value<bool>())
+        {
+            settings.fixes.skipIntro = *enabled;
+        }
 
         if (const auto mode = table["display"]["mode"].value<std::string>())
         {
@@ -438,6 +446,12 @@ namespace
                 .key = "telemetry_mode",
                 .comment = "# Telemetry mode: off, dns (block gconnect.ubi.com) or flag (/notracking).",
                 .value = std::string("\"") + AltairFix::Config::DEFAULT_TELEMETRY_MODE + "\"",
+            },
+            {
+                .table = "fixes",
+                .key = "skip_intro",
+                .comment = "# Skip the startup .bik movies.",
+                .value = AltairFix::Config::DEFAULT_SKIP_INTRO ? "true" : "false",
             },
             {
                 .table = "display",

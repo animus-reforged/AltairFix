@@ -33,6 +33,7 @@ add_library(AltairFix SHARED
     source/Game/BackgroundRender.cpp
     source/Game/CpuCoreLimit.cpp
     source/Game/Executable.cpp
+    source/Game/IntroSkip.cpp
     source/Game/RendererHook.cpp
     source/Game/TelemetryBlock.cpp
     source/Game/WindowedDevice.cpp

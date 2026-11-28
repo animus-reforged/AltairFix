@@ -52,6 +52,9 @@ namespace AltairFix::Config
     /// Default value for @c fixes.telemetry_mode.
     constexpr const char* DEFAULT_TELEMETRY_MODE = "off";
 
+    /// Default state for @c fixes.skip_intro.
+    constexpr bool DEFAULT_SKIP_INTRO = false;
+
     /// Default window mode for @c [display].
     constexpr const char* DEFAULT_DISPLAY_MODE = "fullscreen";
 
@@ -89,6 +92,9 @@ namespace AltairFix::Config
 
         /// Telemetry blocking mode: off, dns or flag.
         std::string telemetryMode = DEFAULT_TELEMETRY_MODE;
+
+        /// Whether the startup .bik movies are skipped.
+        bool skipIntro = DEFAULT_SKIP_INTRO;
     };
 
     /// Contents of the @c [display] table.
