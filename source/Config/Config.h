@@ -49,6 +49,9 @@ namespace AltairFix::Config
     /// Default state for @c fixes.mute_audio_background.
     constexpr bool DEFAULT_MUTE_AUDIO_BACKGROUND = false;
 
+    /// Default value for @c fixes.telemetry_mode.
+    constexpr const char* DEFAULT_TELEMETRY_MODE = "off";
+
     /// Default window mode for @c [display].
     constexpr const char* DEFAULT_DISPLAY_MODE = "fullscreen";
 
@@ -83,6 +86,9 @@ namespace AltairFix::Config
 
         /// Whether game audio is muted while the window is unfocused.
         bool muteAudioBackground = DEFAULT_MUTE_AUDIO_BACKGROUND;
+
+        /// Telemetry blocking mode: off, dns or flag.
+        std::string telemetryMode = DEFAULT_TELEMETRY_MODE;
     };
 
     /// Contents of the @c [display] table.

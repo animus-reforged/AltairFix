@@ -59,6 +59,9 @@ namespace
                    "# Mute game audio while the game window is not focused.\n"
                    "mute_audio_background = false\n"
                    "\n"
+                   "# Telemetry mode: off, dns (block gconnect.ubi.com) or flag (/notracking).\n"
+                   "telemetry_mode = \"off\"\n"
+                   "\n"
                    "[display]\n"
                    "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed\n"
                    "mode = \"";
@@ -214,6 +217,22 @@ namespace
     /// @param table Parsed TOML document.
     /// @param settings Settings to update.
     /// @param warning Receives non-fatal validation messages.
+    /// @brief Applies and validates the telemetry mode.
+    void ApplyTelemetryMode(const toml::table& table, AltairFix::Config::Settings& settings, std::string& warning)
+    {
+        if (const auto mode = table["fixes"]["telemetry_mode"].value<std::string>())
+        {
+            if (*mode == "off" || *mode == "dns" || *mode == "flag")
+            {
+                settings.fixes.telemetryMode = *mode;
+            }
+            else
+            {
+                AppendWarning(warning, "fixes.telemetry_mode must be off, dns or flag; using off.");
+            }
+        }
+    }
+
     void ApplyTable(const toml::table& table, AltairFix::Config::Settings& settings, std::string& warning)
     {
         if (const auto version = table["metadata"]["version"].value<std::string>())
@@ -260,6 +279,8 @@ namespace
         {
             settings.fixes.muteAudioBackground = *enabled;
         }
+
+        ApplyTelemetryMode(table, settings, warning);
 
         if (const auto mode = table["display"]["mode"].value<std::string>())
         {
@@ -411,6 +432,12 @@ namespace
                 .key = "mute_audio_background",
                 .comment = "# Mute game audio while the game window is not focused.",
                 .value = AltairFix::Config::DEFAULT_MUTE_AUDIO_BACKGROUND ? "true" : "false",
+            },
+            {
+                .table = "fixes",
+                .key = "telemetry_mode",
+                .comment = "# Telemetry mode: off, dns (block gconnect.ubi.com) or flag (/notracking).",
+                .value = std::string("\"") + AltairFix::Config::DEFAULT_TELEMETRY_MODE + "\"",
             },
             {
                 .table = "display",

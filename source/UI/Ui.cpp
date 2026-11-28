@@ -5,6 +5,7 @@
 #include "Game/BackgroundRender.h"
 #include "Game/CpuCoreLimit.h"
 #include "Game/RendererHook.h"
+#include "Game/TelemetryBlock.h"
 #include "Logging/Logging.h"
 #include "Paths/Paths.h"
 #include "UI/DisplayMode.h"
@@ -99,6 +100,18 @@ namespace AltairFix::UI
                 const bool saved = AltairFix::Config::SetBool("fixes", "mute_audio_background", muteBackground);
                 spdlog::info("[audio] background mute toggled enabled={} saved={} t=+{}ms", muteBackground, saved, Logging::ElapsedMilliseconds());
             }
+
+            constexpr std::array<const char*, 3> telemetryLabels = {"Off", "DNS", "Flag"};
+            int telemetry = static_cast<int>(Game::Current());
+            if (ImGui::Combo("Telemetry", &telemetry, telemetryLabels.data(), static_cast<int>(telemetryLabels.size())))
+            {
+                const auto mode = static_cast<Game::Mode>(telemetry);
+                Game::SetMode(mode);
+                const bool saved = AltairFix::Config::SetText("fixes", "telemetry_mode", Game::ToString(mode));
+                spdlog::info("[telemetry] mode selected={} saved={} t=+{}ms", Game::ToString(mode), saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::SetItemTooltip(
+                "Off: no blocking.\nDNS: fail gconnect.ubi.com lookups only.\nFlag: set the game's /notracking flag (also disables analytics).");
         }
     } // namespace
 
