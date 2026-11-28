@@ -34,6 +34,7 @@ add_library(AltairFix SHARED
     source/Game/CpuCoreLimit.cpp
     source/Game/Executable.cpp
     source/Game/IntroSkip.cpp
+    source/Game/PhysicsFix.cpp
     source/Game/RendererHook.cpp
     source/Game/TelemetryBlock.cpp
     source/Game/WindowedDevice.cpp
@@ -65,7 +66,8 @@ target_link_libraries(AltairFix PRIVATE
     user32
     ole32
     uuid
-    ws2_32)
+    ws2_32
+    winmm)
 
 # The configuration module records this value in a freshly created
 # AltairFix.toml and uses it in startup log records.

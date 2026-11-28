@@ -65,6 +65,9 @@ namespace
                    "# Skip the startup .bik movies.\n"
                    "skip_intro = false\n"
                    "\n"
+                   "# High-FPS physics fix: off or pacer (60 FPS cap).\n"
+                   "physics_mode = \"off\"\n"
+                   "\n"
                    "[display]\n"
                    "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed\n"
                    "mode = \"";
@@ -228,6 +231,22 @@ namespace
         }
     }
 
+    /// @brief Applies and validates the physics fix mode.
+    void ApplyPhysicsMode(const toml::table& table, AltairFix::Config::Settings& settings, std::string& warning)
+    {
+        if (const auto mode = table["fixes"]["physics_mode"].value<std::string>())
+        {
+            if (*mode == "off" || *mode == "pacer")
+            {
+                settings.fixes.physicsMode = *mode;
+            }
+            else
+            {
+                AppendWarning(warning, "fixes.physics_mode must be off or pacer; using off.");
+            }
+        }
+    }
+
     /// @brief Applies the parsed TOML values to the settings.
     ///
     /// Missing tables or keys are ignored, leaving the corresponding default
@@ -284,6 +303,7 @@ namespace
         }
 
         ApplyTelemetryMode(table, settings, warning);
+        ApplyPhysicsMode(table, settings, warning);
 
         if (const auto enabled = table["fixes"]["skip_intro"].value<bool>())
         {
@@ -452,6 +472,12 @@ namespace
                 .key = "skip_intro",
                 .comment = "# Skip the startup .bik movies.",
                 .value = AltairFix::Config::DEFAULT_SKIP_INTRO ? "true" : "false",
+            },
+            {
+                .table = "fixes",
+                .key = "physics_mode",
+                .comment = "# High-FPS physics fix: off or pacer (60 FPS cap).",
+                .value = std::string("\"") + AltairFix::Config::DEFAULT_PHYSICS_MODE + "\"",
             },
             {
                 .table = "display",

@@ -5,6 +5,7 @@
 #include "Game/BackgroundRender.h"
 #include "Game/CpuCoreLimit.h"
 #include "Game/IntroSkip.h"
+#include "Game/PhysicsFix.h"
 #include "Game/RendererHook.h"
 #include "Game/TelemetryBlock.h"
 #include "Logging/Logging.h"
@@ -122,6 +123,20 @@ namespace AltairFix::UI
                 spdlog::info("[intro] skip toggled enabled={} saved={} t=+{}ms", skipIntro, saved, Logging::ElapsedMilliseconds());
             }
             ImGui::SetItemTooltip("Skips the .bik movies played on startup and goes straight to the main menu.");
+
+            constexpr std::array<const char*, 2> physicsLabels = {
+                "Off",
+                "Frame Pacer (60 FPS)",
+            };
+            int physics = static_cast<int>(Game::PhysicsFix::Current());
+            if (ImGui::Combo("Physics Fix", &physics, physicsLabels.data(), static_cast<int>(physicsLabels.size())))
+            {
+                const auto mode = static_cast<Game::PhysicsFix::Mode>(physics);
+                Game::PhysicsFix::SetMode(mode);
+                const bool saved = AltairFix::Config::SetText("fixes", "physics_mode", Game::PhysicsFix::ToString(mode));
+                spdlog::info("[physics] mode selected={} saved={} t=+{}ms", Game::PhysicsFix::ToString(mode), saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::SetItemTooltip("Off: no fix.\nFrame Pacer: caps rendering at 60 FPS so the game's built-in physics floor stops firing.");
         }
     } // namespace
 

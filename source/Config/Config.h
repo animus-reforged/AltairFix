@@ -55,6 +55,9 @@ namespace AltairFix::Config
     /// Default state for @c fixes.skip_intro.
     constexpr bool DEFAULT_SKIP_INTRO = false;
 
+    /// Default value for @c fixes.physics_mode.
+    constexpr const char* DEFAULT_PHYSICS_MODE = "off";
+
     /// Default window mode for @c [display].
     constexpr const char* DEFAULT_DISPLAY_MODE = "fullscreen";
 
@@ -95,6 +98,9 @@ namespace AltairFix::Config
 
         /// Whether the startup .bik movies are skipped.
         bool skipIntro = DEFAULT_SKIP_INTRO;
+
+        /// High-FPS physics fix: off or pacer.
+        std::string physicsMode = DEFAULT_PHYSICS_MODE;
     };
 
     /// Contents of the @c [display] table.

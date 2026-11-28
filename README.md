@@ -30,6 +30,7 @@ Ubisoft/Epic launches through `AssassinsCreed_Game.exe`, a selector that picks D
 - **Background Behavior** — Can keep rendering and mute game audio while the window is unfocused.
 - **Telemetry Block** — Off, DNS (fail `gconnect.ubi.com` lookups only) or Flag (set the game's `/notracking` switch, also disabling analytics).
 - **Skip Intro** — Skips the startup `.bik` movies and goes straight to the main menu.
+- **Physics Fix** — Off or a 60 FPS frame pacer to prevent high-FPS Leap of Faith deaths.
 
 ## Configuration
 
@@ -56,6 +57,7 @@ render_unfocused = false
 mute_audio_background = false
 telemetry_mode = "off"  # off, dns or flag
 skip_intro = false
+physics_mode = "off"    # off or pacer
 
 [display]
 # fullscreen, borderless-fullscreen, borderless-windowed, windowed

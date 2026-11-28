@@ -1,5 +1,6 @@
 #include "UI/Direct3D9Overlay.h"
 
+#include "Game/PhysicsFix.h"
 #include "Logging/Logging.h"
 #include "UI/Overlay.h"
 
@@ -48,6 +49,7 @@ namespace
     void OnDevicePresent(safetyhook::Context& /*ctx*/)
     {
         AltairFix::UI::Overlay::NotifyGamePresented("device");
+        AltairFix::Game::PhysicsFix::OnPresent();
     }
 
     /// @brief Marks the game as ready after the swap-chain Present path runs.
