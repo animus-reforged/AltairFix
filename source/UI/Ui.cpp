@@ -1,3 +1,7 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
 #include "UI/Ui.h"
 
 #include "Config/Config.h"
@@ -11,15 +15,20 @@
 #include "Game/RendererHook.h"
 #include "Game/TelemetryBlock.h"
 #include "Logging/Logging.h"
+#include "Mods/ModLoader.h"
 #include "Paths/Paths.h"
 #include "UI/DisplayMode.h"
 
 #include <imgui.h>
+#include <shellapi.h>
 #include <spdlog/spdlog.h>
+#include <windows.h>
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -278,6 +287,199 @@ namespace AltairFix::UI
             ImGui::SetItemTooltip("Removes the resolution gate that disables MSAA. Set Multisampling in the game's options to change the sample count.");
         }
 
+        /// @brief One node in the mods folder tree; leaves point at a package.
+        struct ModTreeNode
+        {
+            std::string name;
+            std::vector<ModTreeNode> children;
+            const Game::ModLoader::ModInfo* mod = nullptr;
+        };
+
+        [[nodiscard]] ModTreeNode& FindOrAddChild(ModTreeNode& parent, std::string_view name)
+        {
+            const auto found = std::ranges::find_if(parent.children, [&name](const ModTreeNode& child) { return child.name == name; });
+            if (found != parent.children.end())
+            {
+                return *found;
+            }
+            parent.children.push_back(ModTreeNode{.name = std::string(name)});
+            return parent.children.back();
+        }
+
+        void BuildModTree(ModTreeNode& root, const std::vector<Game::ModLoader::ModInfo>& mods)
+        {
+            for (const Game::ModLoader::ModInfo& mod : mods)
+            {
+                ModTreeNode* node = &root;
+                std::size_t start = 0;
+                while (start <= mod.name.size())
+                {
+                    const std::size_t end = mod.name.find('/', start);
+                    const std::string segment = mod.name.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                    node = &FindOrAddChild(*node, segment);
+                    if (end == std::string::npos)
+                    {
+                        break;
+                    }
+                    start = end + 1U;
+                }
+                node->mod = &mod;
+            }
+        }
+
+        // NOLINTNEXTLINE(misc-no-recursion) - folder tree
+        [[nodiscard]] bool ModTreeAllEnabled(const ModTreeNode& node)
+        {
+            if (node.mod != nullptr)
+            {
+                return node.mod->enabled;
+            }
+            // NOLINTNEXTLINE(readability-use-anyofallof) - recursive check
+            for (const ModTreeNode& child : node.children)
+            {
+                if (!ModTreeAllEnabled(child))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void DrawModRow(const Game::ModLoader::ModInfo& mod)
+        {
+            bool enabled = mod.enabled;
+            ImGui::PushID(mod.name.c_str());
+            if (ImGui::Checkbox("##mod-enabled", &enabled))
+            {
+                Game::ModLoader::SetEnabled(mod.name, enabled);
+            }
+            ImGui::SetItemTooltip("Enable or disable this mod. Changes apply to textures bound after the toggle.");
+            ImGui::SameLine();
+            ImGui::TextUnformatted(mod.name.c_str());
+            ImGui::SameLine();
+            ImGui::TextDisabled("%zu textures", mod.textureCount);
+            if (!mod.error.empty())
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.70F, 0.13F, 0.10F, 1.0F));
+                ImGui::TextWrapped("%s", mod.error.c_str());
+                ImGui::PopStyleColor();
+            }
+            ImGui::PopID();
+        }
+
+        // NOLINTNEXTLINE(misc-no-recursion) - folder tree
+        void DrawModTreeNode(const ModTreeNode& node, const std::string& path)
+        {
+            ImGui::PushID(path.c_str());
+            if (node.mod != nullptr)
+            {
+                DrawModRow(*node.mod);
+            }
+            else
+            {
+                bool allEnabled = ModTreeAllEnabled(node);
+                if (ImGui::Checkbox("##folder-enabled", &allEnabled))
+                {
+                    Game::ModLoader::SetFolderEnabled(path, allEnabled);
+                }
+                ImGui::SetItemTooltip("Enable or disable every mod in this folder.");
+                ImGui::SameLine();
+                if (ImGui::TreeNode(node.name.c_str()))
+                {
+                    for (const ModTreeNode& child : node.children)
+                    {
+                        DrawModTreeNode(child, path + '/' + child.name);
+                    }
+                    ImGui::TreePop();
+                }
+            }
+            ImGui::PopID();
+        }
+
+        void DrawModsTab()
+        {
+            const std::vector<Game::ModLoader::ModInfo>& mods = Game::ModLoader::Mods();
+            ImGui::TextDisabled("Folder: %s", Paths::ToUtf8(Game::ModLoader::ModsDirectory().wstring()).c_str());
+            static std::array<char, 256> search{};
+            const ImGuiStyle& style = ImGui::GetStyle();
+            const float refreshWidth = ImGui::CalcTextSize("Refresh").x + (2.0F * style.FramePadding.x);
+            const float folderWidth = ImGui::CalcTextSize("Open Folder").x + (2.0F * style.FramePadding.x);
+            const float searchWidth = std::max(80.0F, ImGui::GetContentRegionAvail().x - refreshWidth - folderWidth - (2.0F * style.ItemSpacing.x));
+            ImGui::SetNextItemWidth(searchWidth);
+            ImGui::InputTextWithHint("##mod-search", "Search mods by name...", search.data(), search.size());
+            ImGui::SetItemTooltip("Filter mods by file or folder name.");
+            ImGui::SameLine();
+            if (ImGui::Button("Refresh"))
+            {
+                Game::ModLoader::Rescan();
+                spdlog::info("[mods] manual refresh from overlay");
+            }
+            ImGui::SetItemTooltip("Rescan the mods folder and its subfolders for files added or removed since startup.");
+            ImGui::SameLine();
+            if (ImGui::Button("Open Folder"))
+            {
+                const std::filesystem::path directory = Game::ModLoader::ModsDirectory();
+                if (!directory.empty())
+                {
+                    const auto* const result = ShellExecuteW(nullptr, L"open", directory.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    const bool opened = reinterpret_cast<std::uintptr_t>(result) > 32U;
+                    spdlog::info("[mods] open folder={} opened={}", Paths::ToUtf8(directory.wstring()), opened);
+                }
+            }
+            ImGui::SetItemTooltip("Open the mods folder in Windows Explorer.");
+            ImGui::Separator();
+
+            const std::string_view query(search.data());
+            std::vector<Game::ModLoader::ModInfo> filtered;
+            if (!query.empty())
+            {
+                std::string needle(query);
+                std::ranges::transform(needle, needle.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+                for (const Game::ModLoader::ModInfo& mod : mods)
+                {
+                    std::string name = mod.name;
+                    std::ranges::transform(name, name.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+                    if (name.contains(needle))
+                    {
+                        filtered.push_back(mod);
+                    }
+                }
+            }
+            const std::vector<Game::ModLoader::ModInfo>& visible = query.empty() ? mods : filtered;
+
+            if (mods.empty())
+            {
+                ImGui::Text("No mods found. Put .tpf, .zip or image files in the folder above or its subfolders.");
+                ImGui::TextDisabled("Loose textures must end with _<hash>.dds (or .png/.jpg/.bmp), with a hexadecimal uMod hash.");
+                return;
+            }
+
+            if (visible.empty())
+            {
+                ImGui::TextDisabled("No mods match \"%s\".", search.data());
+                return;
+            }
+
+            ImGui::BeginChild("ModList", ImVec2(0, 0), ImGuiChildFlags_Borders);
+            if (!query.empty())
+            {
+                for (const Game::ModLoader::ModInfo& mod : visible)
+                {
+                    DrawModRow(mod);
+                }
+            }
+            else
+            {
+                ModTreeNode root;
+                BuildModTree(root, visible);
+                for (const ModTreeNode& child : root.children)
+                {
+                    DrawModTreeNode(child, child.name);
+                }
+            }
+            ImGui::EndChild();
+        }
+
 #ifndef NDEBUG
         /// @brief Returns a text color for one log record based on its level.
         [[nodiscard]] ImVec4 LogLineColor(std::string_view line)
@@ -468,6 +670,12 @@ namespace AltairFix::UI
             if (ImGui::BeginTabItem("Display"))
             {
                 DrawDisplayTab();
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem("Mods"))
+            {
+                DrawModsTab();
                 ImGui::EndTabItem();
             }
 

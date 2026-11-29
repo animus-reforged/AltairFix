@@ -33,9 +33,15 @@ add_library(AltairFix SHARED
     source/Game/ControllerFixes.cpp
     source/Game/BackgroundRender.cpp
     source/Game/CpuCoreLimit.cpp
+    source/Mods/DdsTexture.cpp
+    source/Mods/Deflate.cpp
     source/Game/Executable.cpp
     source/Game/GraphicsTweaks.cpp
     source/Game/IntroSkip.cpp
+    source/Mods/ModArchive.cpp
+    source/Mods/ModLoader.cpp
+    source/Mods/ModTextureHash.cpp
+    source/Mods/ModTextureHook.cpp
     source/Game/PhysicsFix.cpp
     source/Game/RendererHook.cpp
     source/Game/TelemetryBlock.cpp
@@ -67,9 +73,11 @@ target_link_libraries(AltairFix PRIVATE
     tomlplusplus::tomlplusplus
     user32
     ole32
+    shell32
     uuid
     ws2_32
-    winmm)
+    winmm
+    windowscodecs)
 
 # The configuration module records this value in a freshly created
 # AltairFix.toml and uses it in startup log records.

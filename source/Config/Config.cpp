@@ -83,6 +83,11 @@ namespace
                    "shadow_size = 1024\n"
                    "msaa_all_resolutions = false\n"
                    "\n"
+                   "[mods]\n"
+                   "# Pipe-separated file names of mods enabled in the Mods tab.\n"
+                   "# Mods are disabled by default.\n"
+                   "enabled = \"\"\n"
+                   "\n"
                    "[display]\n"
                    "# One of: fullscreen, borderless-fullscreen, borderless-windowed, windowed\n"
                    "mode = \"";

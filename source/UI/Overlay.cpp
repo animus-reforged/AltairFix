@@ -7,6 +7,7 @@
 #include "imgui_impl_win32.h"
 #include "imgui_internal.h"
 #include "Logging/Logging.h"
+#include "Mods/ModLoader.h"
 #include "spdlog/spdlog.h"
 #include "UI/DisplayMode.h"
 #include "UI/Input.h"
@@ -244,6 +245,7 @@ namespace
             parameters->BackBufferHeight = height;
         }
 
+        AltairFix::Game::ModLoader::OnDeviceReset();
         AltairFix::UI::Overlay::OnDeviceResetBegin();
         const long result = g_resetHook->stdcall<long>(device, parameters);
         AltairFix::UI::Overlay::OnDeviceResetEnd(device, SUCCEEDED(result));

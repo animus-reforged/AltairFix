@@ -3,6 +3,7 @@
 #include "Game/GraphicsTweaks.h"
 #include "Game/PhysicsFix.h"
 #include "Logging/Logging.h"
+#include "Mods/ModLoader.h"
 #include "UI/Overlay.h"
 
 #include <spdlog/spdlog.h>
@@ -45,6 +46,9 @@ namespace
     /// Set after the first window lookup failure so the per-frame hook stops
     /// retrying and stops logging.
     bool g_windowFailureLogged = false;
+
+    /// Mod packages are scanned once, after the device becomes available.
+    bool g_modsInstalled = false;
 
     /// @brief Marks the game as ready after the device Present path runs.
     void OnDevicePresent(safetyhook::Context& /*ctx*/)
@@ -186,6 +190,15 @@ namespace
 
             AltairFix::UI::Overlay::Initialize(device, parameters.hFocusWindow, AltairFix::Game::Renderer::Direct3D9);
         }
+
+        if (!g_modsInstalled)
+        {
+            g_modsInstalled = true;
+            AltairFix::Game::ModLoader::Install(device);
+            AltairFix::Game::ModLoader::LogStatus();
+        }
+        AltairFix::Game::ModLoader::UpdateDevice(device);
+        AltairFix::Game::ModLoader::Tick();
 
         InstallPresentGate(device);
         AltairFix::UI::Overlay::Render();

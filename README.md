@@ -33,6 +33,7 @@ Ubisoft/Epic launches through `AssassinsCreed_Game.exe`, a selector that picks D
 - **Physics Fix** — Off or a 60 FPS frame pacer to prevent high-FPS Leap of Faith deaths.
 - **Controller Fixes** — Runtime XInput pads, controller hotplug detection and PS3-style trigger/bumper controls.
 - **Graphics Tweaks** — Sliders for distance LOD, NPC count, shadow distance, cull distances and shadow resolution, plus an MSAA-unlock toggle.
+- **Texture Mods** — uMod/TPF texture replacement. Packages placed in `scripts\mods` are loaded and can be enabled or disabled from the **Mods** tab, including a Refresh button for files added while the game is running.
 
 ## Configuration
 
@@ -73,10 +74,22 @@ cull_medium = 1.0
 shadow_size = 1024
 msaa_all_resolutions = false
 
+[mods]
+# Pipe-separated file names of mods enabled in the Mods tab.
+# Mods are disabled by default.
+enabled = ""
+
 [display]
 # fullscreen, borderless-fullscreen, borderless-windowed, windowed
 mode = "fullscreen"
 ```
+
+### Texture Mods
+
+> [!WARNING]
+> Enabling or disabling mods while in game can cause temporary graphical glitches — such as untextured objects or mixed old/new textures — until all replacement textures have finished loading. This usually settles within a few seconds; wait for the scene to fully load before judging the result.
+
+Put uMod/TPF texture packages (`.tpf`), ZIP packages with a `texmod.def` manifest, or standalone images named `..._<hex hash>.dds` (also `.png`, `.jpg`, `.jpeg`, `.bmp`, `.ppm`) in `scripts\mods` next to the ASI. The folder is created automatically on first launch. Mods are **disabled by default**; the **Mods** tab lists each package with its texture count and an enable checkbox, and **Refresh** rescans the folder so files added while playing are picked up immediately. Enabled-state changes are written to `[mods] enabled` in `AltairFix.toml`. Texture payloads are decoded by a bounded background worker so large packages do not inflate into memory at startup. When two enabled mods replace the same hash, the alphabetically last mod wins.
 
 `log_level` uses 0 = Trace through 6 = Off. The overlay's **Fixes** tab toggles the fix settings and writes them back to this file. The **Display** tab switches window modes immediately and saves `display.mode`. The game is forced to create a windowed DX9 device at startup, so the windowed modes switch instantly without a device reset. Switching to or from Borderless Fullscreen performs one DX9 reset to change the backbuffer between native monitor resolution and the game's configured resolution. Resolution changes in the game's Options menu apply immediately, and the cursor is confined to the game window rather than the backbuffer size.
 

@@ -27,6 +27,8 @@
 #include "Game/TelemetryBlock.h"
 #include "Game/WindowedDevice.h"
 #include "Logging/Logging.h"
+#include "Mods/ModLoader.h"
+#include "Mods/ModTextureHook.h"
 #include "Paths/Paths.h"
 #include "UI/Direct3D9Overlay.h"
 
@@ -112,6 +114,9 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
 {
     if (reason == DLL_PROCESS_DETACH)
     {
+        // Stop the mod decoder and remove code hooks before the ASI unloads.
+        AltairFix::Game::ModLoader::Shutdown();
+        AltairFix::Game::ModTextureHook::Shutdown();
         // Flush pending records before the process releases the ASI.
         AltairFix::Logging::Shutdown();
         return TRUE;
@@ -123,6 +128,10 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
     }
 
     DisableThreadLibraryCalls(module);
+
+    // Locate the mods directory beside the ASI. Package parsing happens later
+    // on the render thread, after the DX9 device exists.
+    AltairFix::Game::ModLoader::Initialize(module);
 
     // Read the configuration first: its [debug] table decides whether and at
     // what verbosity file logging is created.
