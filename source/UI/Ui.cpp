@@ -306,16 +306,16 @@ namespace AltairFix::UI
             return parent.children.back();
         }
 
-        void BuildModTree(ModTreeNode& root, const std::vector<Game::ModLoader::ModInfo>& mods)
+        void BuildModTree(ModTreeNode& root, const std::vector<const Game::ModLoader::ModInfo*>& mods)
         {
-            for (const Game::ModLoader::ModInfo& mod : mods)
+            for (const Game::ModLoader::ModInfo* mod : mods)
             {
                 ModTreeNode* node = &root;
                 std::size_t start = 0;
-                while (start <= mod.name.size())
+                while (start <= mod->name.size())
                 {
-                    const std::size_t end = mod.name.find('/', start);
-                    const std::string segment = mod.name.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                    const std::size_t end = mod->name.find('/', start);
+                    const std::string segment = mod->name.substr(start, end == std::string::npos ? std::string::npos : end - start);
                     node = &FindOrAddChild(*node, segment);
                     if (end == std::string::npos)
                     {
@@ -323,7 +323,7 @@ namespace AltairFix::UI
                     }
                     start = end + 1U;
                 }
-                node->mod = &mod;
+                node->mod = mod;
             }
         }
 
@@ -345,19 +345,39 @@ namespace AltairFix::UI
             return true;
         }
 
+        [[nodiscard]] bool IsForgeMod(const Game::ModLoader::ModInfo& mod)
+        {
+            return mod.kind == Game::ModLoader::ModKind::Forge || mod.kind == Game::ModLoader::ModKind::Unpacked;
+        }
+
         void DrawModRow(const Game::ModLoader::ModInfo& mod)
         {
+            const bool forge = IsForgeMod(mod);
             bool enabled = mod.enabled;
             ImGui::PushID(mod.name.c_str());
             if (ImGui::Checkbox("##mod-enabled", &enabled))
             {
                 Game::ModLoader::SetEnabled(mod.name, enabled);
             }
-            ImGui::SetItemTooltip("Enable or disable this mod. Changes apply to textures bound after the toggle.");
+            ImGui::SetItemTooltip(forge ? "Enable or disable this forge mod. Forge mods are loaded at game startup; restart the game to apply the change."
+                                        : "Enable or disable this mod. Changes apply to textures bound after the toggle.");
             ImGui::SameLine();
             ImGui::TextUnformatted(mod.name.c_str());
             ImGui::SameLine();
-            ImGui::TextDisabled("%zu textures", mod.textureCount);
+            if (mod.kind == Game::ModLoader::ModKind::Unpacked)
+            {
+                const std::string target = std::filesystem::path(mod.name).filename().string();
+                ImGui::TextDisabled("%zu entries (unpacked) -> %s", mod.forgeEntryCount, target.c_str());
+            }
+            else if (forge)
+            {
+                const std::string target = std::filesystem::path(mod.name).filename().string();
+                ImGui::TextDisabled("%zu entries -> %s", mod.forgeEntryCount, target.c_str());
+            }
+            else
+            {
+                ImGui::TextDisabled("%zu textures", mod.textureCount);
+            }
             if (!mod.error.empty())
             {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.70F, 0.13F, 0.10F, 1.0F));
@@ -368,7 +388,7 @@ namespace AltairFix::UI
         }
 
         // NOLINTNEXTLINE(misc-no-recursion) - folder tree
-        void DrawModTreeNode(const ModTreeNode& node, const std::string& path)
+        void DrawModTreeNode(const ModTreeNode& node, const std::string& path, bool forgeMods)
         {
             ImGui::PushID(path.c_str());
             if (node.mod != nullptr)
@@ -380,20 +400,95 @@ namespace AltairFix::UI
                 bool allEnabled = ModTreeAllEnabled(node);
                 if (ImGui::Checkbox("##folder-enabled", &allEnabled))
                 {
-                    Game::ModLoader::SetFolderEnabled(path, allEnabled);
+                    Game::ModLoader::SetFolderEnabled(path, allEnabled, forgeMods);
                 }
-                ImGui::SetItemTooltip("Enable or disable every mod in this folder.");
+                ImGui::SetItemTooltip(forgeMods ? "Enable or disable every forge mod in this folder." : "Enable or disable every texture mod in this folder.");
                 ImGui::SameLine();
                 if (ImGui::TreeNode(node.name.c_str()))
                 {
                     for (const ModTreeNode& child : node.children)
                     {
-                        DrawModTreeNode(child, path + '/' + child.name);
+                        DrawModTreeNode(child, path + '/' + child.name, forgeMods);
                     }
                     ImGui::TreePop();
                 }
             }
             ImGui::PopID();
+        }
+
+        void DrawModList(const std::vector<const Game::ModLoader::ModInfo*>& mods, bool flat, bool forgeMods)
+        {
+            if (flat)
+            {
+                for (const Game::ModLoader::ModInfo* mod : mods)
+                {
+                    DrawModRow(*mod);
+                }
+                return;
+            }
+
+            ModTreeNode root;
+            BuildModTree(root, mods);
+            for (const ModTreeNode& child : root.children)
+            {
+                DrawModTreeNode(child, child.name, forgeMods);
+            }
+        }
+
+        void DrawModSections(const std::vector<const Game::ModLoader::ModInfo*>& mods, bool searching)
+        {
+            std::vector<const Game::ModLoader::ModInfo*> textureMods;
+            std::vector<const Game::ModLoader::ModInfo*> forgeMods;
+            for (const Game::ModLoader::ModInfo* mod : mods)
+            {
+                if (IsForgeMod(*mod))
+                {
+                    forgeMods.push_back(mod);
+                }
+                else
+                {
+                    textureMods.push_back(mod);
+                }
+            }
+
+            const bool showTextures = !textureMods.empty() || !searching;
+            const bool showForge = !forgeMods.empty() || !searching;
+            if (showTextures)
+            {
+                ImGui::PushID("texture-mods");
+                ImGui::SeparatorText("Texture Mods");
+                ImGui::TextDisabled("Applied immediately to textures bound after the toggle.");
+                if (textureMods.empty())
+                {
+                    ImGui::TextDisabled("No texture mods.");
+                }
+                else
+                {
+                    DrawModList(textureMods, searching, false);
+                }
+                ImGui::PopID();
+            }
+            if (showForge)
+            {
+                if (showTextures)
+                {
+                    ImGui::Spacing();
+                }
+                ImGui::PushID("forge-mods");
+                ImGui::SeparatorText("Forge Mods");
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.70F, 0.13F, 0.10F, 1.0F));
+                ImGui::TextWrapped("Forge mods are loaded when the game starts. Restart the game after enabling or disabling one.");
+                ImGui::PopStyleColor();
+                if (forgeMods.empty())
+                {
+                    ImGui::TextDisabled("No forge mods.");
+                }
+                else
+                {
+                    DrawModList(forgeMods, searching, true);
+                }
+                ImGui::PopID();
+            }
         }
 
         void DrawModsTab()
@@ -430,8 +525,26 @@ namespace AltairFix::UI
             ImGui::Separator();
 
             const std::string_view query(search.data());
-            std::vector<Game::ModLoader::ModInfo> filtered;
-            if (!query.empty())
+
+            if (mods.empty())
+            {
+                ImGui::Text("No mods found. Put .forge, .tpf, .zip, image files or unpacked forge folders in the folder above or its subfolders.");
+                ImGui::TextDisabled("Loose textures must end with _<hash>.dds (or .png/.jpg/.bmp), with a hexadecimal uMod hash.");
+                ImGui::TextDisabled("Forge mods must use the same file name as the archive they replace, such as DataPC.forge.");
+                ImGui::TextDisabled("Unpacked mods use a DataPC*.forge folder containing numbered .data files or folders.");
+                return;
+            }
+
+            std::vector<const Game::ModLoader::ModInfo*> visible;
+            visible.reserve(mods.size());
+            if (query.empty())
+            {
+                for (const Game::ModLoader::ModInfo& mod : mods)
+                {
+                    visible.push_back(&mod);
+                }
+            }
+            else
             {
                 std::string needle(query);
                 std::ranges::transform(needle, needle.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
@@ -441,17 +554,9 @@ namespace AltairFix::UI
                     std::ranges::transform(name, name.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
                     if (name.contains(needle))
                     {
-                        filtered.push_back(mod);
+                        visible.push_back(&mod);
                     }
                 }
-            }
-            const std::vector<Game::ModLoader::ModInfo>& visible = query.empty() ? mods : filtered;
-
-            if (mods.empty())
-            {
-                ImGui::Text("No mods found. Put .tpf, .zip or image files in the folder above or its subfolders.");
-                ImGui::TextDisabled("Loose textures must end with _<hash>.dds (or .png/.jpg/.bmp), with a hexadecimal uMod hash.");
-                return;
             }
 
             if (visible.empty())
@@ -461,22 +566,7 @@ namespace AltairFix::UI
             }
 
             ImGui::BeginChild("ModList", ImVec2(0, 0), ImGuiChildFlags_Borders);
-            if (!query.empty())
-            {
-                for (const Game::ModLoader::ModInfo& mod : visible)
-                {
-                    DrawModRow(mod);
-                }
-            }
-            else
-            {
-                ModTreeNode root;
-                BuildModTree(root, visible);
-                for (const ModTreeNode& child : root.children)
-                {
-                    DrawModTreeNode(child, child.name);
-                }
-            }
+            DrawModSections(visible, !query.empty());
             ImGui::EndChild();
         }
 

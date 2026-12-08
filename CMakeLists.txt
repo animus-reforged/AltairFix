@@ -35,10 +35,15 @@ add_library(AltairFix SHARED
     source/Game/CpuCoreLimit.cpp
     source/Mods/DdsTexture.cpp
     source/Mods/Deflate.cpp
+    source/Mods/ForgeArchive.cpp
+    source/Mods/ForgeDataFile.cpp
+    source/Mods/ForgePacker.cpp
+    source/Mods/Lzo.cpp
     source/Game/Executable.cpp
     source/Game/GraphicsTweaks.cpp
     source/Game/IntroSkip.cpp
     source/Mods/ModArchive.cpp
+    source/Mods/ModForgeHook.cpp
     source/Mods/ModLoader.cpp
     source/Mods/ModTextureHash.cpp
     source/Mods/ModTextureHook.cpp

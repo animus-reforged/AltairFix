@@ -64,6 +64,16 @@ namespace
     {
         spdlog::info("[core] hook worker started t=+{}ms", AltairFix::Logging::ElapsedMilliseconds());
 
+        // Forge assets such as fonts are read during engine startup, before the
+        // DX9 device exists. The early DllMain scan has already prepared forge
+        // redirects and patch maps; make sure the import hook is installed and
+        // rescan only if initialization was skipped. Texture scanning still
+        // waits for the device.
+        if (g_detectedRenderer == AltairFix::Game::Renderer::Direct3D9)
+        {
+            AltairFix::Game::ModLoader::InstallForge();
+        }
+
         AltairFix::Game::LogCpuCoreLimitStatus();
         AltairFix::Game::PhysicsFix::LogStatus();
         AltairFix::Game::ControllerFixes::Install();
@@ -199,6 +209,14 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
             spdlog::warn("[renderer] detection failed; version-specific features disabled");
         }
         spdlog::debug("[config] debug logging active level={}", config.settings.debug.logLevel);
+    }
+
+    if (renderer == AltairFix::Game::Renderer::Direct3D9)
+    {
+        // Forge redirects and unpacked patch maps must be ready before the game
+        // opens its first archive. The scan is limited to `.forge` packages and
+        // their resource directories, then patches the CreateFileA import.
+        AltairFix::Game::ModLoader::InitializeForgeRedirects();
     }
 
     if (renderer != AltairFix::Game::Renderer::Unknown)
