@@ -76,6 +76,7 @@ namespace
         }
 
         AltairFix::Game::LogCpuCoreLimitStatus();
+        AltairFix::Game::PhysicsFix::InstallLeapHooks(g_detectedRenderer);
         AltairFix::Game::PhysicsFix::LogStatus();
         AltairFix::Game::ControllerFixes::Install();
         AltairFix::Game::ControllerFixes::SetXInputEnabled(g_xinputConfig);

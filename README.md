@@ -31,7 +31,7 @@ Ubisoft/Epic launches through `AssassinsCreed_Game.exe`, a selector that picks D
 - **Telemetry Block** — Off, DNS (fail `gconnect.ubi.com` lookups only) or Flag (set the game's `/notracking` switch, also disabling analytics).
 - **Skip Intro** — Skips the startup `.bik` movies and goes straight to the main menu.
 - **Achievement Toasts** — Shows a toast with the game's own text when an achievement completes, using the engine's built-in accomplishment tracking, and tracks progress in the **Achievements** tab (e.g. Leap of Faith count, flags found, time in open conflict). Also fixes the three Defender of the People achievements (Acre, Jerusalem, Damascus), which never complete in the PC game. Defender research adapted from [AC1Ach](https://github.com/TpRedNinja/Assassins-Creed-1-Achievement-mod) by TpRedNinja (MIT).
-- **Physics Fix** — Off or a 60 FPS frame pacer to prevent high-FPS Leap of Faith deaths.
+- **Physics Fix** — Off, a 60 FPS frame pacer, or real-time Havok timesteps (`leap` during a Leap of Faith, `variable` everywhere) to prevent high-FPS Leap of Faith deaths without capping the frame rate.
 - **Controller Fixes** — Runtime XInput pads, controller hotplug detection and PS3-style trigger/bumper controls.
 - **Graphics Tweaks** — Sliders for distance LOD, NPC count, shadow distance, cull distances and shadow resolution, plus an MSAA-unlock toggle.
 - **Mods** — uMod/TPF texture replacement, `.forge` archive replacements and unpacked forge folders. Packages placed in `scripts\mods` are shown in separate **Texture Mods** and **Forge Mods** sections and can be enabled or disabled from the **Mods** tab, including a Refresh button for files added while the game is running.
@@ -61,7 +61,7 @@ render_unfocused = false
 mute_audio_background = false
 telemetry_mode = "off"  # off, dns or flag
 skip_intro = false
-physics_mode = "off"    # off or pacer
+physics_mode = "off"    # off, pacer, leap or variable
 xinput_controllers = false
 controller_hotplug = false
 ps3_controls = false

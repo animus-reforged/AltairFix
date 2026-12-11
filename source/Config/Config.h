@@ -123,7 +123,7 @@ namespace AltairFix::Config
         /// Whether the startup .bik movies are skipped.
         bool skipIntro = DEFAULT_SKIP_INTRO;
 
-        /// High-FPS physics fix: off or pacer.
+        /// High-FPS physics fix: off, pacer, leap or variable.
         std::string physicsMode = DEFAULT_PHYSICS_MODE;
 
         /// Whether XInput controller pads are enabled at runtime.

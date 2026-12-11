@@ -160,9 +160,11 @@ namespace AltairFix::UI
             ImGui::SetItemTooltip("Skips the .bik movies played on startup and goes straight to the main menu.");
             RestartMarker();
 
-            constexpr std::array<const char*, 2> physicsLabels = {
+            constexpr std::array<const char*, 4> physicsLabels = {
                 "Off",
                 "Frame Pacer (60 FPS)",
+                "Leap Real-Time (Experimental)",
+                "Variable Timestep (Experimental)",
             };
             int physics = static_cast<int>(Game::PhysicsFix::Current());
             if (ImGui::Combo("Physics Fix", &physics, physicsLabels.data(), static_cast<int>(physicsLabels.size())))
@@ -172,7 +174,9 @@ namespace AltairFix::UI
                 const bool saved = AltairFix::Config::SetText("fixes", "physics_mode", Game::PhysicsFix::ToString(mode));
                 spdlog::info("[physics] mode selected={} saved={} t=+{}ms", Game::PhysicsFix::ToString(mode), saved, Logging::ElapsedMilliseconds());
             }
-            ImGui::SetItemTooltip("Off: no fix.\nFrame Pacer: caps rendering at 60 FPS so the game's built-in physics floor stops firing.");
+            ImGui::SetItemTooltip("Off: no fix.\nFrame Pacer: caps rendering at 60 FPS so the game's built-in physics floor stops firing.\nLeap Real-Time: "
+                                  "keeps the frame rate uncapped and steps Havok with the real frame delta during a Leap of Faith, so the fall and the leap "
+                                  "clip stay in sync.\nVariable Timestep: same real-time Havok step for all gameplay.");
 
             ImGui::Separator();
 

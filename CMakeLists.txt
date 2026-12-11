@@ -43,6 +43,7 @@ add_library(AltairFix SHARED
     source/Game/Executable.cpp
     source/Game/GraphicsTweaks.cpp
     source/Game/IntroSkip.cpp
+    source/Game/LeapWindow.cpp
     source/Mods/ModArchive.cpp
     source/Mods/ModForgeHook.cpp
     source/Mods/ModLoader.cpp

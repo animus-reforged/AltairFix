@@ -1,19 +1,23 @@
 /// @file PhysicsFix.h
-/// @brief Runtime-selectable 60 FPS frame pacer for the high-FPS physics desync.
+/// @brief Runtime-selectable fixes for the high-FPS physics desync.
 
 #ifndef ALTAIRFIX_GAME_PHYSICSFIX_H
 #define ALTAIRFIX_GAME_PHYSICSFIX_H
+
+#include "Game/Executable.h"
 
 #include <cstdint>
 #include <string_view>
 
 namespace AltairFix::Game::PhysicsFix
 {
-    /// Supported modes.
+    /// Supported physics/high-FPS modes.
     enum class Mode : std::uint8_t
     {
-        Off,   ///< No changes.
-        Pacer, ///< Cap rendering at 60 FPS in the Present path.
+        Off,      ///< No changes.
+        Pacer,    ///< Cap rendering at 60 FPS in the Present path.
+        Leap,     ///< Real-time Havok timestep during an accepted Leap of Faith.
+        Variable, ///< Real-time Havok timestep for all gameplay.
     };
 
     /// @brief Parses a config value; unknown values map to Off.
@@ -30,6 +34,15 @@ namespace AltairFix::Game::PhysicsFix
 
     /// @brief Paces one presented frame when Pacer mode is active.
     void OnPresent();
+
+    /// @brief Installs the Leap monitor and Havok timestep hooks once.
+    ///
+    /// Runs from the hook worker thread, never under the loader lock. The
+    /// hooks are installed regardless of the current mode so the overlay can
+    /// switch modes at runtime.
+    ///
+    /// @param renderer Detected renderer.
+    void InstallLeapHooks(Renderer renderer);
 
     /// @brief Logs the applied mode once logging is available.
     void LogStatus();

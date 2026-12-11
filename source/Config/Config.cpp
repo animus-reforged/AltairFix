@@ -66,7 +66,7 @@ namespace
                    "# Skip the startup .bik movies.\n"
                    "skip_intro = false\n"
                    "\n"
-                   "# High-FPS physics fix: off or pacer (60 FPS cap).\n"
+                   "# High-FPS physics fix: off, pacer, leap or variable.\n"
                    "physics_mode = \"off\"\n"
                    "\n"
                    "# Runtime controller fixes.\n"
@@ -256,13 +256,13 @@ namespace
     {
         if (const auto mode = table["fixes"]["physics_mode"].value<std::string>())
         {
-            if (*mode == "off" || *mode == "pacer")
+            if (*mode == "off" || *mode == "pacer" || *mode == "leap" || *mode == "variable")
             {
                 settings.fixes.physicsMode = *mode;
             }
             else
             {
-                AppendWarning(warning, "fixes.physics_mode must be off or pacer; using off.");
+                AppendWarning(warning, "fixes.physics_mode must be off, pacer, leap or variable; using off.");
             }
         }
     }
@@ -618,7 +618,7 @@ namespace
             {
                 .table = "fixes",
                 .key = "physics_mode",
-                .comment = "# High-FPS physics fix: off or pacer (60 FPS cap).",
+                .comment = "# High-FPS physics fix: off, pacer, leap or variable.",
                 .value = std::string("\"") + AltairFix::Config::DEFAULT_PHYSICS_MODE + "\"",
             },
             {
