@@ -76,6 +76,12 @@ namespace AltairFix::Config
     /// Default state for @c fixes.ps3_controls.
     constexpr bool DEFAULT_PS3_CONTROLS = false;
 
+    /// Default state for @c fixes.achievement_toasts.
+    constexpr bool DEFAULT_ACHIEVEMENT_TOASTS = false;
+
+    /// Default state for @c fixes.achievement_defender_fix.
+    constexpr bool DEFAULT_ACHIEVEMENT_DEFENDER_FIX = false;
+
     /// Default window mode for @c [display].
     constexpr const char* DEFAULT_DISPLAY_MODE = "fullscreen";
 
@@ -128,6 +134,12 @@ namespace AltairFix::Config
 
         /// Whether PS3-style trigger/bumper controls are applied.
         bool ps3Controls = DEFAULT_PS3_CONTROLS;
+
+        /// Whether completed achievements are shown as overlay toasts.
+        bool achievementToasts = DEFAULT_ACHIEVEMENT_TOASTS;
+
+        /// Whether the Defender of the People event fix is applied.
+        bool achievementDefenderFix = DEFAULT_ACHIEVEMENT_DEFENDER_FIX;
     };
 
     /// Contents of the @c [graphics] table.

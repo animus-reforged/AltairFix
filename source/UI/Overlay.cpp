@@ -1,6 +1,7 @@
 #include "UI/Overlay.h"
 
 #include "Config/Config.h"
+#include "Game/AchievementToasts.h"
 #include "Game/RendererHook.h"
 #include "imgui.h"
 #include "imgui_impl_dx9.h"
@@ -414,9 +415,14 @@ namespace AltairFix::UI::Overlay
             return;
         }
 
+        // Defender/debug passes run on presented frames regardless of whether
+        // any overlay window is visible.
+        AltairFix::Game::AchievementToasts::DefenderPassTick();
+
         bool visible = g_visible.load(std::memory_order_acquire);
         const float notificationAlpha = WelcomeNotificationAlpha();
-        if (!visible && notificationAlpha <= 0.0F)
+        const bool toastsActive = AltairFix::Game::AchievementToasts::HasActiveToasts();
+        if (!visible && notificationAlpha <= 0.0F && !toastsActive)
         {
             g_lastRenderedVisible = false;
             return;
@@ -458,6 +464,8 @@ namespace AltairFix::UI::Overlay
             }
             AltairFix::UI::DrawWelcomeNotification(g_renderer, notificationAlpha);
         }
+
+        AltairFix::UI::DrawAchievementToasts();
 
         ImGui::Render();
         ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());

@@ -15,6 +15,7 @@
 #endif
 
 #include "Config/Config.h"
+#include "Game/AchievementToasts.h"
 #include "Game/BackgroundAudio.h"
 #include "Game/BackgroundRender.h"
 #include "Game/ControllerFixes.h"
@@ -85,6 +86,8 @@ namespace
         AltairFix::Game::ControllerFixes::LogStatus();
         AltairFix::Game::IntroSkip::InstallIntroSkip();
         AltairFix::Game::IntroSkip::LogStatus();
+        AltairFix::Game::AchievementToasts::Install(g_detectedRenderer);
+        AltairFix::Game::AchievementToasts::LogStatus();
         AltairFix::Game::InstallTelemetryBlock();
         // Force a windowed device before the game creates its window, so the
         // overlay can switch display modes without resetting the device.
@@ -154,6 +157,8 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
     AltairFix::Game::SetMuteAudioInBackground(config.settings.fixes.muteAudioBackground);
     AltairFix::Game::SetMode(AltairFix::Game::FromString(config.settings.fixes.telemetryMode));
     AltairFix::Game::IntroSkip::SetEnabled(config.settings.fixes.skipIntro);
+    AltairFix::Game::AchievementToasts::SetEnabled(config.settings.fixes.achievementToasts);
+    AltairFix::Game::AchievementToasts::SetDefenderEnabled(config.settings.fixes.achievementDefenderFix);
     AltairFix::Game::PhysicsFix::SetMode(AltairFix::Game::PhysicsFix::FromString(config.settings.fixes.physicsMode));
     g_xinputConfig = config.settings.fixes.xinputControllers;
     g_hotplugConfig = config.settings.fixes.controllerHotplug;
@@ -175,7 +180,7 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
         spdlog::info("[core] AltairFix {} attached t=+{}ms", config.settings.metadata.version, AltairFix::Logging::ElapsedMilliseconds());
         spdlog::info("[config] path={} file_version={} defaults_created={} missing_defaults_added={} logging={} log_level={} renderer_crash_guard={} "
                      "cpu_core_limit={} render_unfocused={} mute_audio_background={} telemetry_mode={} skip_intro={} physics_mode={} "
-                     "xinput_controllers={} controller_hotplug={} ps3_controls={} display_mode={}",
+                     "xinput_controllers={} controller_hotplug={} ps3_controls={} achievement_toasts={} achievement_defender_fix={} display_mode={}",
                      configPath,
                      config.settings.metadata.version,
                      config.createdDefaultFile,
@@ -192,6 +197,8 @@ extern "C" BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved
                      config.settings.fixes.xinputControllers,
                      config.settings.fixes.controllerHotplug,
                      config.settings.fixes.ps3Controls,
+                     config.settings.fixes.achievementToasts,
+                     config.settings.fixes.achievementDefenderFix,
                      config.settings.display.mode);
         if (config.addedMissingDefaults)
         {

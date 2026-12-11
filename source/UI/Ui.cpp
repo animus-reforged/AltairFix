@@ -5,6 +5,7 @@
 #include "UI/Ui.h"
 
 #include "Config/Config.h"
+#include "Game/AchievementToasts.h"
 #include "Game/BackgroundAudio.h"
 #include "Game/BackgroundRender.h"
 #include "Game/ControllerFixes.h"
@@ -28,9 +29,13 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
+#include <deque>
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace AltairFix::UI
 {
@@ -197,6 +202,25 @@ namespace AltairFix::UI
                 spdlog::info("[input] PS3 controls toggled enabled={} saved={} t=+{}ms", ps3, saved, Logging::ElapsedMilliseconds());
             }
             ImGui::SetItemTooltip("Swaps trigger and bumper controls to the PS3 layout.");
+
+            bool achievementToasts = Game::AchievementToasts::IsEnabled();
+            if (ImGui::Checkbox("Achievement toasts", &achievementToasts))
+            {
+                Game::AchievementToasts::SetEnabled(achievementToasts);
+                const bool saved = AltairFix::Config::SetBool("fixes", "achievement_toasts", achievementToasts);
+                spdlog::info("[achievements] toasts toggled enabled={} saved={} t=+{}ms", achievementToasts, saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::SetItemTooltip("Shows a toast with the game's own text when an achievement completes.");
+
+            bool defenderFix = Game::AchievementToasts::IsDefenderEnabled();
+            if (ImGui::Checkbox("Defender of the People fix", &defenderFix))
+            {
+                Game::AchievementToasts::SetDefenderEnabled(defenderFix);
+                const bool saved = AltairFix::Config::SetBool("fixes", "achievement_defender_fix", defenderFix);
+                spdlog::info("[achievements] defender toggled enabled={} saved={} t=+{}ms", defenderFix, saved, Logging::ElapsedMilliseconds());
+            }
+            ImGui::SetItemTooltip("Fixes the Acre/Jerusalem/Damascus rescue achievements, which never complete in the PC game.");
+            RestartMarker();
         }
 
         void PersistGraphics(const Game::GraphicsTweaks::Settings& settings)
@@ -641,6 +665,124 @@ namespace AltairFix::UI
             ImGui::EndChild();
         }
 #endif
+
+        /// @brief Draws the numeric progress cell for one tracker row.
+        void DrawAchievementProgress(const Game::AchievementToasts::TrackerRow& row)
+        {
+            const float ratio = row.target > 0 ? std::min(1.0F, static_cast<float>(row.current) / static_cast<float>(row.target)) : 0.0F;
+            std::array<char, 64> overlay{};
+            if (row.isTime)
+            {
+                std::snprintf(overlay.data(),
+                              overlay.size(),
+                              "%u:%02u / %u:%02u",
+                              row.current / 60000U,
+                              (row.current % 60000U) / 1000U,
+                              row.target / 60000U,
+                              (row.target % 60000U) / 1000U);
+            }
+            else
+            {
+                std::snprintf(overlay.data(), overlay.size(), "%u / %u", row.current, row.target);
+            }
+
+            ImGui::ProgressBar(ratio, ImVec2(160.0F, 0.0F), overlay.data());
+        }
+
+        /// @brief Draws one tracker row across the three table columns.
+        void DrawAchievementRow(const Game::AchievementToasts::TrackerRow& row)
+        {
+            ImGui::TableNextRow();
+
+            ImGui::TableSetColumnIndex(0);
+            if (row.state == 2)
+            {
+                ImGui::TextColored(ImVec4(0.35F, 0.85F, 0.35F, 1.0F), "[x]");
+            }
+            else
+            {
+                ImGui::TextDisabled("[ ]");
+            }
+
+            ImGui::TableSetColumnIndex(1);
+            if (row.text.empty())
+            {
+                ImGui::TextDisabled("(slot %d)", row.slot);
+            }
+            else
+            {
+                ImGui::TextUnformatted(row.text.c_str());
+            }
+
+            ImGui::TableSetColumnIndex(2);
+            if (row.state == 2)
+            {
+                ImGui::TextDisabled("Done");
+            }
+            else if (row.hasProgress)
+            {
+                DrawAchievementProgress(row);
+            }
+            else
+            {
+                ImGui::TextDisabled("-");
+            }
+        }
+
+        /// @brief Draws the Achievements tracker tab.
+        void DrawAchievementsTab(Game::Renderer renderer)
+        {
+            if (renderer != Game::Renderer::Direct3D9)
+            {
+                ImGui::TextDisabled("Achievement tracking is unavailable for this renderer.");
+                return;
+            }
+
+            static std::vector<Game::AchievementToasts::TrackerRow> rows;
+            static float nextRead = 0.0F;
+            const auto now = static_cast<float>(ImGui::GetTime());
+            if (now >= nextRead)
+            {
+                Game::AchievementToasts::GetTrackerRows(rows);
+                nextRead = now + 0.25F;
+            }
+
+            if (rows.empty())
+            {
+                ImGui::TextDisabled("Load a save to view achievement progress.");
+                return;
+            }
+
+            int earned = 0;
+            for (const auto& row : rows)
+            {
+                if (row.state == 2)
+                {
+                    ++earned;
+                }
+            }
+
+            ImGui::Text("Achievements: %d / %zu", earned, rows.size());
+            ImGui::Separator();
+
+            constexpr auto kTableFlags =
+                static_cast<ImGuiTableFlags>(static_cast<std::uint32_t>(ImGuiTableFlags_RowBg) | static_cast<std::uint32_t>(ImGuiTableFlags_BordersInnerH) |
+                                             static_cast<std::uint32_t>(ImGuiTableFlags_SizingFixedFit));
+            if (ImGui::BeginTable("AchievementRows", 3, kTableFlags))
+            {
+                ImGui::TableSetupColumn("##Done", ImGuiTableColumnFlags_WidthFixed, 28.0F);
+                ImGui::TableSetupColumn("Achievement", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Progress", ImGuiTableColumnFlags_WidthFixed, 170.0F);
+                ImGui::TableHeadersRow();
+
+                for (const auto& row : rows)
+                {
+                    DrawAchievementRow(row);
+                }
+
+                ImGui::EndTable();
+            }
+        }
     } // namespace
 
     void ApplyStyle()
@@ -769,6 +911,12 @@ namespace AltairFix::UI
                 ImGui::EndTabItem();
             }
 
+            if (ImGui::BeginTabItem("Achievements"))
+            {
+                DrawAchievementsTab(renderer);
+                ImGui::EndTabItem();
+            }
+
 #ifndef NDEBUG
             if (ImGui::BeginTabItem("Log"))
             {
@@ -808,5 +956,75 @@ namespace AltairFix::UI
         }
         ImGui::End();
         ImGui::PopStyleVar();
+    }
+
+    void DrawAchievementToasts()
+    {
+        struct Toast
+        {
+            std::string text;
+            float shownAt = 0.0F;
+        };
+
+        static std::deque<Toast> active;
+
+        std::vector<std::string> fresh;
+        Game::AchievementToasts::TakePendingToasts(fresh);
+        const auto now = static_cast<float>(ImGui::GetTime());
+        for (auto& text : fresh)
+        {
+            active.push_back(Toast{.text = std::move(text), .shownAt = now});
+        }
+
+        constexpr float kToastLifetimeSeconds = 5.0F;
+        while (!active.empty() && now - active.front().shownAt > kToastLifetimeSeconds)
+        {
+            active.pop_front();
+        }
+
+        if (active.empty())
+        {
+            return;
+        }
+
+        const ImGuiIO& io = ImGui::GetIO();
+        if (io.DisplaySize.x <= 0.0F || io.DisplaySize.y <= 0.0F)
+        {
+            return;
+        }
+
+        constexpr float kMargin = 18.0F;
+        constexpr float kTopOffset = 96.0F; // below the welcome notification
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - kMargin, kTopOffset), ImGuiCond_Always, ImVec2(1.0F, 0.0F));
+        ImGui::SetNextWindowBgAlpha(0.88F);
+
+        if (ImGui::Begin("##AltairFixAchievements", nullptr, WelcomeWindowFlags()))
+        {
+            for (std::size_t index = 0; index < active.size(); ++index)
+            {
+                const Toast& toast = active[index];
+                const float age = now - toast.shownAt;
+                float alpha = 1.0F;
+                if (age < 0.25F)
+                {
+                    alpha = age / 0.25F;
+                }
+                else if (age > kToastLifetimeSeconds - 0.5F)
+                {
+                    alpha = std::max(0.0F, (kToastLifetimeSeconds - age) / 0.5F);
+                }
+
+                ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
+                ImGui::TextDisabled("Achievement unlocked");
+                ImGui::TextUnformatted(toast.text.c_str());
+                ImGui::PopStyleVar();
+                if (index + 1 < active.size())
+                {
+                    ImGui::Separator();
+                }
+            }
+        }
+
+        ImGui::End();
     }
 } // namespace AltairFix::UI

@@ -29,6 +29,7 @@ include(cmake/Dependencies.cmake)
 add_library(AltairFix SHARED
     source/dllmain.cpp
     source/Config/Config.cpp
+    source/Game/AchievementToasts.cpp
     source/Game/BackgroundAudio.cpp
     source/Game/ControllerFixes.cpp
     source/Game/BackgroundRender.cpp

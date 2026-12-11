@@ -30,6 +30,7 @@ Ubisoft/Epic launches through `AssassinsCreed_Game.exe`, a selector that picks D
 - **Background Behavior** — Can keep rendering and mute game audio while the window is unfocused.
 - **Telemetry Block** — Off, DNS (fail `gconnect.ubi.com` lookups only) or Flag (set the game's `/notracking` switch, also disabling analytics).
 - **Skip Intro** — Skips the startup `.bik` movies and goes straight to the main menu.
+- **Achievement Toasts** — Shows a toast with the game's own text when an achievement completes, using the engine's built-in accomplishment tracking, and tracks progress in the **Achievements** tab (e.g. Leap of Faith count, flags found, time in open conflict). Also fixes the three Defender of the People achievements (Acre, Jerusalem, Damascus), which never complete in the PC game. Defender research adapted from [AC1Ach](https://github.com/TpRedNinja/Assassins-Creed-1-Achievement-mod) by TpRedNinja (MIT).
 - **Physics Fix** — Off or a 60 FPS frame pacer to prevent high-FPS Leap of Faith deaths.
 - **Controller Fixes** — Runtime XInput pads, controller hotplug detection and PS3-style trigger/bumper controls.
 - **Graphics Tweaks** — Sliders for distance LOD, NPC count, shadow distance, cull distances and shadow resolution, plus an MSAA-unlock toggle.
@@ -64,6 +65,8 @@ physics_mode = "off"    # off or pacer
 xinput_controllers = false
 controller_hotplug = false
 ps3_controls = false
+achievement_toasts = false
+achievement_defender_fix = false  # Applied at startup
 
 [graphics]
 distance_lod = 5

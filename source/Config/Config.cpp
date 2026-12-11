@@ -442,6 +442,16 @@ namespace
             settings.fixes.skipIntro = *enabled;
         }
 
+        if (const auto enabled = table["fixes"]["achievement_toasts"].value<bool>())
+        {
+            settings.fixes.achievementToasts = *enabled;
+        }
+
+        if (const auto enabled = table["fixes"]["achievement_defender_fix"].value<bool>())
+        {
+            settings.fixes.achievementDefenderFix = *enabled;
+        }
+
         if (const auto mode = table["display"]["mode"].value<std::string>())
         {
             if (*mode == "fullscreen" || *mode == "borderless-fullscreen" || *mode == "borderless-windowed" || *mode == "windowed")
@@ -628,6 +638,18 @@ namespace
                 .key = "ps3_controls",
                 .comment = "# Swap trigger and bumper controls (PS3 style).",
                 .value = AltairFix::Config::DEFAULT_PS3_CONTROLS ? "true" : "false",
+            },
+            {
+                .table = "fixes",
+                .key = "achievement_toasts",
+                .comment = "# Show a toast when an achievement completes.",
+                .value = AltairFix::Config::DEFAULT_ACHIEVEMENT_TOASTS ? "true" : "false",
+            },
+            {
+                .table = "fixes",
+                .key = "achievement_defender_fix",
+                .comment = "# Fix the Defender of the People achievements.",
+                .value = AltairFix::Config::DEFAULT_ACHIEVEMENT_DEFENDER_FIX ? "true" : "false",
             },
             {
                 .table = "graphics",

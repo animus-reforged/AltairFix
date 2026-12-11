@@ -18,6 +18,9 @@ namespace AltairFix::UI
     /// @param renderer Detected renderer.
     /// @param alpha Fade alpha in [0, 1].
     void DrawWelcomeNotification(Game::Renderer renderer, float alpha);
+
+    /// @brief Draws pending achievement toasts at the top-right.
+    void DrawAchievementToasts();
 } // namespace AltairFix::UI
 
 #endif // ALTAIRFIX_UI_UI_H
