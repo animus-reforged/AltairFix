@@ -1,6 +1,7 @@
 #include "Game/ControllerFixes.h"
 
 #include "Logging/Logging.h"
+#include "UI/Overlay.h"
 
 #include <spdlog/spdlog.h>
 #include <windows.h>
@@ -11,6 +12,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <new>
 #include <safetyhook.hpp>
 #include <utility>
@@ -40,6 +42,50 @@ namespace
     constexpr std::uintptr_t kPadUpdateAddress = 0x00909C90;
     constexpr std::array<std::uint8_t, 9> kPadUpdateSignature = {0x56, 0x8B, 0xF1, 0x8B, 0x86, 0x04, 0x05, 0x00, 0x00};
 
+    /// PadProxyPC::Update tail, immediately before it tail-calls the button
+    /// timestamp helper: `mov ecx,esi; pop esi; jmp FUN_0093f990`. At this
+    /// point ECX is the pad proxy again and every pad has been polled into
+    /// the proxy state, so clearing that state here hides this frame's input
+    /// from the rest of the game while still draining the devices.
+    constexpr std::uintptr_t kPadUpdateTailSignatureAddress = 0x00909E45;
+    constexpr std::uintptr_t kPadUpdateTailAddress = 0x00909E48;
+    constexpr std::array<std::uint8_t, 8> kPadUpdateTailSignature = {0x8B, 0xCE, 0x5E, 0xE9, 0x43, 0x5B, 0x03, 0x00};
+
+    /// scimitar::MouseKeyboardPadEmulator vftable. Only this pad has the
+    /// extended mouse-state fields below; other pads are smaller.
+    constexpr std::uintptr_t kMouseKeyboardPadVtable = 0x016B1314;
+
+    /// Normalized cursor position globals written by the game's cursor poll
+    /// (FUN_00403e90) and read directly by the camera code. Zero is screen
+    /// centre, so this parks the camera instead of following the overlay
+    /// cursor.
+    constexpr std::uintptr_t kCursorAxisXAddress = 0x01A0EF1C;
+    constexpr std::uintptr_t kCursorAxisYAddress = 0x01A0EF20;
+
+    /// Input state shared by every pad and by the pad proxy itself. The
+    /// proxy copies the active pad's fields at these offsets verbatim.
+    constexpr std::size_t kPadButtonsOffset = 0x08; // Previous + current button bytes.
+    constexpr std::size_t kPadButtonsSize = 0x20;
+    constexpr std::size_t kPadButtonFloatsOffset = 0xB8; // Buttons as 0.0/1.0 floats.
+    constexpr std::size_t kPadButtonFloatsSize = 0x40;
+    constexpr std::size_t kPadAxesOffset = 0x100; // Analog axes, right stick last.
+    constexpr std::size_t kPadAxesSize = 0x20;
+
+    /// MouseKeyboardPadEmulator-only state: the DirectInput wheel delta
+    /// copied out of the mouse state, current and previous DirectInput mouse
+    /// state, its accumulated float/flag pair, and the button edge flags the
+    /// camera code checks. The edge block ends before the acquired flag at
+    /// +0x21F8A, which must survive.
+    constexpr std::size_t kMouseWheelOffset = 0x21D48;
+    constexpr std::size_t kMouseWheelSize = 0x04;
+    constexpr std::size_t kMouseStateOffset = 0x21D58;
+    constexpr std::size_t kMouseStateSize = 0x14;
+    constexpr std::size_t kMousePreviousStateOffset = 0x21D6C;
+    constexpr std::size_t kMouseFloatOffset = 0x21D50;
+    constexpr std::size_t kMouseFloatSize = 0x05;
+    constexpr std::size_t kMouseButtonEdgeOffset = 0x21F80;
+    constexpr std::size_t kMouseButtonEdgeSize = 0x0A;
+
     /// Game-side allocator helpers used by the startup device-enumeration path.
     constexpr std::uintptr_t kAllocateArenaAddress = 0x00924070;
     constexpr std::uintptr_t kAllocateObjectAddress = 0x007A4510;
@@ -64,6 +110,13 @@ namespace
 
     /// MidHook on PadProxyPC::Update, installed once.
     safetyhook::MidHook* g_hook = nullptr;
+
+    /// MidHook on the PadProxyPC::Update tail, installed once.
+    safetyhook::MidHook* g_padUpdateTailHook = nullptr;
+
+    /// MouseKeyboardPadEmulator vftable rebased onto the loaded module.
+    /// Zero until Install runs, which never matches a real pad.
+    std::uintptr_t g_mouseKeyboardPadVtable = 0;
 
     /// Pad proxy remembered from the hook or resolved from the manager.
     void* g_padProxy = nullptr;
@@ -354,6 +407,124 @@ namespace
             ScanControllers();
         }
     }
+
+    /// @brief Zeroes one pad's consumed input state at the given base.
+    ///
+    /// Applies to a pad object and to the pad proxy, which copies the active
+    /// pad's state into the same offsets. Previous-state fields are cleared
+    /// too so no stale press or axis survives into the next frame.
+    void ClearPadInputState(void* pad)
+    {
+        if (pad == nullptr)
+        {
+            return;
+        }
+
+        auto* const base = static_cast<std::uint8_t*>(pad);
+        std::memset(base + kPadButtonsOffset, 0, kPadButtonsSize);
+        std::memset(base + kPadButtonFloatsOffset, 0, kPadButtonFloatsSize);
+        std::memset(base + kPadAxesOffset, 0, kPadAxesSize);
+    }
+
+    /// @brief Zeroes a MouseKeyboardPadEmulator's pad state and mouse state.
+    void ClearMouseKeyboardPadState(void* pad)
+    {
+        ClearPadInputState(pad);
+
+        auto* const base = static_cast<std::uint8_t*>(pad);
+        std::memset(base + kMouseWheelOffset, 0, kMouseWheelSize);
+        std::memset(base + kMouseStateOffset, 0, kMouseStateSize);
+        std::memset(base + kMousePreviousStateOffset, 0, kMouseStateSize);
+        std::memset(base + kMouseFloatOffset, 0, kMouseFloatSize);
+        std::memset(base + kMouseButtonEdgeOffset, 0, kMouseButtonEdgeSize);
+    }
+
+    /// @brief Blocks game input while the overlay is visible.
+    ///
+    /// The subclassed window procedure only stops Win32 messages. The game
+    /// also polls the mouse and keyboard through DirectInput and reads the
+    /// cursor position directly for its camera, so input kept flowing into
+    /// the game (most visibly, mouse movement rotating the camera) with the
+    /// overlay open. This runs at the end of PadProxyPC::Update, after every
+    /// pad was polled and copied into the proxy, so clearing the state here
+    /// drains the devices every frame: nothing accumulates, and closing the
+    /// overlay does not replay movement made while it was open.
+    // NOLINTNEXTLINE(misc-const-correctness) - safetyhook passes a mutable Context.
+    void OnPadUpdateTail(safetyhook::Context& ctx)
+    {
+        auto* proxy = reinterpret_cast<void*>(ctx.ecx); // NOLINT(performance-no-int-to-ptr)
+        if (proxy == nullptr || !AltairFix::UI::Overlay::IsVisible())
+        {
+            return;
+        }
+
+        ClearPadInputState(proxy);
+
+        // Mirror PadProxyPC::Update: the active pad is the indexed slot, or
+        // slot 0 when the index is out of range.
+        const auto* proxyBytes = static_cast<const std::uint8_t*>(proxy);
+        const auto activeIndex =
+            *reinterpret_cast<const std::uint32_t*>(proxyBytes + 0x504); // NOLINT(performance-no-int-to-ptr,clang-analyzer-optin.core.FixedAddressDereference)
+        const int slot = activeIndex < static_cast<std::uint32_t>(kFirstControllerSlot) ? static_cast<int>(activeIndex) : 0;
+        void* pad = SlotPad(proxy, slot);
+        if (pad != nullptr)
+        {
+            const auto vtable = *reinterpret_cast<const std::uintptr_t*>(pad); // NOLINT(performance-no-int-to-ptr)
+            if (g_mouseKeyboardPadVtable != 0 && vtable == g_mouseKeyboardPadVtable)
+            {
+                ClearMouseKeyboardPadState(pad);
+            }
+            else
+            {
+                ClearPadInputState(pad);
+            }
+        }
+
+        // The camera also offsets itself by the normalized cursor position,
+        // bypassing the pad state entirely. Park it at screen centre while
+        // the overlay owns the cursor.
+        *reinterpret_cast<float*>(kCursorAxisXAddress) = 0.0F; // NOLINT(performance-no-int-to-ptr,clang-analyzer-optin.core.FixedAddressDereference)
+        *reinterpret_cast<float*>(kCursorAxisYAddress) = 0.0F; // NOLINT(performance-no-int-to-ptr,clang-analyzer-optin.core.FixedAddressDereference)
+    }
+
+    /// @brief Installs the PadProxyPC::Update tail hook used to block input.
+    void InstallPadUpdateTailHook(std::uint8_t* moduleBase)
+    {
+        if (g_padUpdateTailHook != nullptr)
+        {
+            return;
+        }
+
+        const auto* signature = moduleBase + (kPadUpdateTailSignatureAddress - kImageBase);
+        if (!std::equal(kPadUpdateTailSignature.begin(), kPadUpdateTailSignature.end(), signature))
+        {
+            spdlog::warn("[input] pad update tail hook skipped reason=signature-mismatch address=0x{:X}", reinterpret_cast<std::uintptr_t>(signature));
+            return;
+        }
+
+        auto* target = moduleBase + (kPadUpdateTailAddress - kImageBase);
+        auto created = safetyhook::MidHook::create(static_cast<void*>(target), &OnPadUpdateTail);
+        if (!created)
+        {
+            spdlog::warn("[input] pad update tail hook install failed target=0x{:X} safetyhook_error={}",
+                         reinterpret_cast<std::uintptr_t>(target),
+                         static_cast<int>(created.error().type));
+            return;
+        }
+
+        auto* hook = new (std::nothrow) safetyhook::MidHook(std::move(*created));
+        if (hook == nullptr)
+        {
+            spdlog::warn("[input] pad update tail hook install failed target=0x{:X} reason=out-of-memory", reinterpret_cast<std::uintptr_t>(target));
+            return;
+        }
+
+        g_padUpdateTailHook = hook;
+        g_mouseKeyboardPadVtable = reinterpret_cast<std::uintptr_t>(moduleBase) + (kMouseKeyboardPadVtable - kImageBase);
+        spdlog::info("[input] pad update tail hook installed target=0x{:X} t=+{}ms",
+                     reinterpret_cast<std::uintptr_t>(target),
+                     AltairFix::Logging::ElapsedMilliseconds());
+    }
 } // namespace
 
 namespace AltairFix::Game::ControllerFixes
@@ -421,45 +592,52 @@ namespace AltairFix::Game::ControllerFixes
 
     void Install()
     {
-        if (g_hook != nullptr)
-        {
-            return;
-        }
-
         HMODULE module = GetModuleHandleW(nullptr);
         if (module == nullptr)
         {
             return;
         }
 
-        const auto* signature = reinterpret_cast<const std::uint8_t*>(module) + (kPadUpdateAddress - kImageBase);
-        if (!std::equal(kPadUpdateSignature.begin(), kPadUpdateSignature.end(), signature))
+        auto* const moduleBase = reinterpret_cast<std::uint8_t*>(module);
+
+        if (g_hook == nullptr)
         {
-            spdlog::warn("[input] pad update hook skipped reason=signature-mismatch address=0x{:X}", reinterpret_cast<std::uintptr_t>(signature));
-            return;
+            const auto* signature = moduleBase + (kPadUpdateAddress - kImageBase);
+            if (!std::equal(kPadUpdateSignature.begin(), kPadUpdateSignature.end(), signature))
+            {
+                spdlog::warn("[input] pad update hook skipped reason=signature-mismatch address=0x{:X}", reinterpret_cast<std::uintptr_t>(signature));
+            }
+            else
+            {
+                auto* target = moduleBase + (kPadUpdateAddress - kImageBase);
+                auto created = safetyhook::MidHook::create(static_cast<void*>(target), &OnPadUpdate);
+                if (!created)
+                {
+                    spdlog::warn("[input] pad update hook install failed target=0x{:X} safetyhook_error={}",
+                                 reinterpret_cast<std::uintptr_t>(target),
+                                 static_cast<int>(created.error().type));
+                }
+                else
+                {
+                    auto* hook = new (std::nothrow) safetyhook::MidHook(std::move(*created));
+                    if (hook == nullptr)
+                    {
+                        spdlog::warn("[input] pad update hook install failed target=0x{:X} reason=out-of-memory", reinterpret_cast<std::uintptr_t>(target));
+                    }
+                    else
+                    {
+                        g_hook = hook;
+                        spdlog::info("[input] pad update hook installed target=0x{:X} t=+{}ms",
+                                     reinterpret_cast<std::uintptr_t>(target),
+                                     AltairFix::Logging::ElapsedMilliseconds());
+                    }
+                }
+            }
         }
 
-        auto* target = reinterpret_cast<std::uint8_t*>(module) + (kPadUpdateAddress - kImageBase);
-        auto created = safetyhook::MidHook::create(static_cast<void*>(target), &OnPadUpdate);
-        if (!created)
-        {
-            spdlog::warn("[input] pad update hook install failed target=0x{:X} safetyhook_error={}",
-                         reinterpret_cast<std::uintptr_t>(target),
-                         static_cast<int>(created.error().type));
-            return;
-        }
-
-        auto* hook = new (std::nothrow) safetyhook::MidHook(std::move(*created));
-        if (hook == nullptr)
-        {
-            spdlog::warn("[input] pad update hook install failed target=0x{:X} reason=out-of-memory", reinterpret_cast<std::uintptr_t>(target));
-            return;
-        }
-
-        g_hook = hook;
-        spdlog::info("[input] pad update hook installed target=0x{:X} t=+{}ms",
-                     reinterpret_cast<std::uintptr_t>(target),
-                     AltairFix::Logging::ElapsedMilliseconds());
+        // Independent of the hotplug entry hook above: this one blocks game
+        // input while the overlay is visible.
+        InstallPadUpdateTailHook(moduleBase);
     }
 
     void LogStatus()

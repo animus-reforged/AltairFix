@@ -15,7 +15,10 @@ namespace AltairFix::Game::ControllerFixes
     void SetPs3Controls(bool enabled);
     [[nodiscard]] bool IsPs3Controls();
 
-    /// @brief Installs the per-frame pad-proxy hook once, from a worker thread.
+    /// @brief Installs the per-frame pad-proxy hooks once, from a worker thread.
+    ///
+    /// Covers the PadProxyPC::Update entry hook (hotplug scanning) and its
+    /// tail hook, which clears pad state while the overlay owns input.
     void Install();
 
     /// @brief Logs the applied settings once logging is available.
