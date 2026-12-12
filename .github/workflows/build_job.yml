@@ -197,50 +197,46 @@ jobs:
           python tools/generate_changelog.py $base --output "$env:RUNNER_TEMP\changelog.md"
           Get-Content "$env:RUNNER_TEMP\changelog.md"
 
-      - name: Prepare artifact packages
+      - name: Prepare release packages
         shell: pwsh
         run: |
-          $artifactDir = "output/artifact_package"
-          $scriptsDir = Join-Path $artifactDir "scripts"
-          New-Item -ItemType Directory -Force -Path $scriptsDir | Out-Null
-          Copy-Item "output/scripts/AltairFix.asi" (Join-Path $scriptsDir "AltairFix.asi") -Force
-          Copy-Item "README.md" (Join-Path $artifactDir "README.md") -Force
-          Copy-Item "build/mingw32/shim/d3d10.dll" (Join-Path $artifactDir "d3d10.dll") -Force
-          Compress-Archive -Path "$artifactDir/*" -DestinationPath "output/AltairFix-artifact.zip" -Force
-
           $releaseDir = "output/release_package"
           New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
           Copy-Item "output/scripts/AltairFix.asi" (Join-Path $releaseDir "AltairFix.asi") -Force
           Copy-Item "README.md" (Join-Path $releaseDir "README.md") -Force
-          Copy-Item "build/mingw32/shim/d3d10.dll" (Join-Path $releaseDir "d3d10.dll") -Force
           Compress-Archive -Path "$releaseDir/*" -DestinationPath "output/AltairFix.zip" -Force
 
-          Get-ChildItem $artifactDir, $releaseDir -Recurse | Select-Object FullName
+          $shimDir = "output/shim_package"
+          New-Item -ItemType Directory -Force -Path $shimDir | Out-Null
+          Copy-Item "build/mingw32/shim/d3d10.dll" (Join-Path $shimDir "d3d10.dll") -Force
+          Compress-Archive -Path "$shimDir/*" -DestinationPath "output/AltairFix-DX9Shim.zip" -Force
 
-      - name: Upload raw ASI
-        uses: actions/upload-artifact@v7
-        with:
-          name: AltairFix-${{ inputs.is_stable && 'stable' || 'nightly' }}
-          path: output/scripts/AltairFix.asi
-          if-no-files-found: error
+          $nexusDir = "output/nexus_package"
+          $nexusScriptsDir = Join-Path $nexusDir "scripts"
+          New-Item -ItemType Directory -Force -Path $nexusScriptsDir | Out-Null
+          Copy-Item "output/scripts/AltairFix.asi" (Join-Path $nexusScriptsDir "AltairFix.asi") -Force
+          Copy-Item "README.md" (Join-Path $nexusDir "README.md") -Force
+          Compress-Archive -Path "$nexusDir/*" -DestinationPath "output/AltairFix-NexusMods.zip" -Force
 
-      - name: Upload raw DX9 shim
-        uses: actions/upload-artifact@v7
-        with:
-          name: AltairFix-${{ inputs.is_stable && 'stable' || 'nightly' }}-dx9-shim
-          path: build/mingw32/shim/d3d10.dll
-          if-no-files-found: error
+          Get-ChildItem $releaseDir, $shimDir, $nexusDir -Recurse | Select-Object FullName
 
-      - name: Upload packaged artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: AltairFix-${{ inputs.is_stable && 'stable' || 'nightly' }}-artifact
-          path: output/AltairFix-artifact.zip
-          if-no-files-found: error
-
-      - name: Upload release package
+      - name: Upload GitHub release package
         uses: actions/upload-artifact@v7
         with:
           name: AltairFix-${{ inputs.is_stable && 'stable' || 'nightly' }}-release
           path: output/AltairFix.zip
+          if-no-files-found: error
+
+      - name: Upload DX9 shim package
+        uses: actions/upload-artifact@v7
+        with:
+          name: AltairFix-${{ inputs.is_stable && 'stable' || 'nightly' }}-shim
+          path: output/AltairFix-DX9Shim.zip
+          if-no-files-found: error
+
+      - name: Upload NexusMods package
+        uses: actions/upload-artifact@v7
+        with:
+          name: AltairFix-${{ inputs.is_stable && 'stable' || 'nightly' }}-nexus
+          path: output/AltairFix-NexusMods.zip
           if-no-files-found: error

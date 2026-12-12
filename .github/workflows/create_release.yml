@@ -49,18 +49,32 @@ jobs:
           name: AltairFix-${{ inputs.is_stable && 'stable' || 'nightly' }}-release
           path: artifact
 
-      - name: Prepare release checksum
+      - name: Download DX9 shim package
+        uses: actions/download-artifact@v8
+        with:
+          name: AltairFix-${{ inputs.is_stable && 'stable' || 'nightly' }}-shim
+          path: artifact-shim
+
+      - name: Prepare release checksums
         shell: pwsh
         run: |
-          $zip = Get-ChildItem artifact -Filter "AltairFix.zip" -Recurse | Select-Object -First 1
-          if (-not $zip) {
-            throw "Release package was not found"
+          $packages = @(
+            @{ Source = "artifact"; File = "AltairFix.zip" },
+            @{ Source = "artifact-shim"; File = "AltairFix-DX9Shim.zip" }
+          )
+
+          foreach ($package in $packages) {
+            $zip = Get-ChildItem $package.Source -Filter $package.File -Recurse | Select-Object -First 1
+            if (-not $zip) {
+              throw "Release package was not found: $($package.File)"
+            }
+
+            Copy-Item $zip.FullName $package.File -Force
+            $hash = (Get-FileHash $package.File -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($package.File)" | Out-File "$($package.File).sha256" -Encoding ascii
           }
 
-          Copy-Item $zip.FullName "AltairFix.zip" -Force
-          $hash = (Get-FileHash "AltairFix.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  AltairFix.zip" | Out-File "AltairFix.zip.sha256" -Encoding ascii
-          Get-ChildItem "AltairFix.zip*" | Select-Object Name, Length
+          Get-ChildItem "AltairFix*.zip*" | Select-Object Name, Length
 
       - name: Determine release tag
         id: release
@@ -104,7 +118,7 @@ jobs:
           $exists = $LASTEXITCODE -eq 0
 
           if ($exists) {
-            gh release upload $tag "AltairFix.zip" "AltairFix.zip.sha256" --clobber
+            gh release upload $tag "AltairFix.zip" "AltairFix.zip.sha256" "AltairFix-DX9Shim.zip" "AltairFix-DX9Shim.zip.sha256" --clobber
             if ($LASTEXITCODE -ne 0) { throw "Could not upload release assets" }
 
             gh release edit $tag --notes-file release_notes.md
@@ -115,6 +129,7 @@ jobs:
             $ghArgs = @(
               "release", "create", $tag,
               "AltairFix.zip", "AltairFix.zip.sha256",
+              "AltairFix-DX9Shim.zip", "AltairFix-DX9Shim.zip.sha256",
               "--title", "AltairFix $tag",
               "--notes-file", "release_notes.md",
               "--target", $branch
