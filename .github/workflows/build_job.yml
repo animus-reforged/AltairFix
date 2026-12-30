@@ -20,6 +20,8 @@ jobs:
     name: Windows / MinGW 32-bit
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      BUILD_PRESET: ${{ inputs.is_stable && 'mingw32-release' || 'mingw32' }}
     outputs:
       sha_short: ${{ steps.info.outputs.sha_short }}
       branch: ${{ steps.info.outputs.branch }}
@@ -120,16 +122,16 @@ jobs:
 
       - name: Configure
         shell: pwsh
-        run: cmake --preset mingw32 -DCLANG_FORMAT_EXECUTABLE="$env:LLVM_MINGW_BIN\clang-format.exe" -DCLANG_TIDY_EXECUTABLE="$env:LLVM_MINGW_BIN\clang-tidy.exe"
+        run: cmake --preset $env:BUILD_PRESET -DCLANG_FORMAT_EXECUTABLE="$env:LLVM_MINGW_BIN\clang-format.exe" -DCLANG_TIDY_EXECUTABLE="$env:LLVM_MINGW_BIN\clang-tidy.exe"
 
       - name: Build
-        run: cmake --build --preset mingw32
+        run: cmake --build --preset $env:BUILD_PRESET
 
       - name: Check formatting
-        run: cmake --build --preset mingw32 --target format-check
+        run: cmake --build --preset $env:BUILD_PRESET --target format-check
 
       - name: Lint
-        run: cmake --build --preset mingw32 --target lint
+        run: cmake --build --preset $env:BUILD_PRESET --target lint
 
       - name: Test formatter script
         shell: pwsh
@@ -180,7 +182,7 @@ jobs:
           $gameDir = Join-Path $env:RUNNER_TEMP "dx9-shim-test"
           New-Item -ItemType Directory -Force -Path $gameDir | Out-Null
 
-          python tools/setup_dx9_shim.py --game-dir $gameDir --shim "build/mingw32/shim/d3d10.dll"
+          python tools/setup_dx9_shim.py --game-dir $gameDir --shim "build/$env:BUILD_PRESET/shim/d3d10.dll"
           if (-not (Test-Path (Join-Path $gameDir "d3d10.dll"))) {
             throw "D3D10 detection shim was not installed"
           }
@@ -208,7 +210,7 @@ jobs:
 
           $shimDir = "output/shim_package"
           New-Item -ItemType Directory -Force -Path $shimDir | Out-Null
-          Copy-Item "build/mingw32/shim/d3d10.dll" (Join-Path $shimDir "d3d10.dll") -Force
+          Copy-Item "build/$env:BUILD_PRESET/shim/d3d10.dll" (Join-Path $shimDir "d3d10.dll") -Force
           Compress-Archive -Path "$shimDir/*" -DestinationPath "output/AltairFix-DX9Shim.zip" -Force
 
           $nexusDir = "output/nexus_package"
